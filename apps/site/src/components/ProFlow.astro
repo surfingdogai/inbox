@@ -2,9 +2,10 @@
 /**
  * The professionals page's drawing, in the hero's glass box: a client's AI finds the practice through
  * Surfing Dog's search (the dashed line, a lookup) and writes to the practice's own inbox, on its own
- * server (the solid line). The dotted line is a request Surfing Dog carries there, which it does only
- * while the practice allows it (ADR-025). The picture at rest is the finished drawing: one dot runs
- * along the request once, fading in and out, and under reduced motion there is no dot at all.
+ * server (the solid line). The dotted line is a request Surfing Dog carries there, which it does for
+ * every inbox until its owner switches carried requests off (ADR-025), so the label says so. The
+ * picture at rest is the finished drawing: one dot runs along the request once, fading in and out,
+ * and under reduced motion there is no dot at all.
  */
 const WRITE = "M134 136 C 172 136, 168 208, 206 208";
 ---
@@ -12,7 +13,7 @@ const WRITE = "M134 136 C 172 136, 168 208, 206 208";
 <svg class="pf" viewBox="0 0 360 252" role="img" aria-labelledby="pf-title">
   <title id="pf-title">
     Your client's AI finds you through Surfing Dog's search, then writes to your own inbox, on your own server.
-    Surfing Dog carries a request there only if you allow it.
+    Surfing Dog can also carry a request there, unless you switch that off.
   </title>
 
   <path class="pf-find" d="M134 116 C 172 116, 168 42, 206 42"></path>
@@ -21,8 +22,9 @@ const WRITE = "M134 136 C 172 136, 168 208, 206 208";
 
   <text class="pf-label" x="160" y="70" text-anchor="end">finds you</text>
   <text class="pf-label pf-strong" x="162" y="200" text-anchor="end">writes to you</text>
-  <text class="pf-label" x="286" y="117">carries it,</text>
-  <text class="pf-label" x="286" y="131">if you allow</text>
+  <text class="pf-label" x="286" y="110">carries it,</text>
+  <text class="pf-label" x="286" y="124">unless you</text>
+  <text class="pf-label" x="286" y="138">switch it off</text>
 
   <g class="pf-node">
     <rect x="14" y="104" width="120" height="44" rx="22"></rect>
