@@ -96,6 +96,7 @@ export default defineConfig({
         { label: "Search", link: "/search/" },
         { label: "Inbox", link: "/inbox/" },
         { label: "Trust network", link: "/trust/" },
+        { label: "Professionals", link: "/professionals/" },
         { label: "How it works", link: "/how-it-works/" },
         {
           label: "Start",

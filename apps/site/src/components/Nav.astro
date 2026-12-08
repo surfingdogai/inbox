@@ -4,10 +4,10 @@ import { type Lang, toolPath } from "../lib/i18n";
 import Mark from "./Mark.astro";
 
 /**
- * The bar is the three products and checking a business. The rest of the map sits in the
- * menu, the blog and the guides included: the directory and the leaderboards, how a business gets in and how an agent
- * searches, the rules, then the pages about us, with developer material last. The network's pages mirror this menu
- * (its shell), so a link added here is added there too.
+ * The bar is the three products, the page for licensed professionals, and checking a business. The rest of the map
+ * sits in the menu, the blog and the guides included: the directory and the leaderboards, how a business gets in and
+ * how an agent searches, the rules, then the pages about us, with developer material last. The network's pages mirror
+ * this menu (its shell), so a link added here is added there too.
  * `match` is the page a link belongs to when its own href points at an anchor.
  */
 interface Link {
@@ -27,6 +27,7 @@ const links: Link[] = [
   { href: "/search/", label: "Search" },
   { href: "/inbox/", label: "Inbox" },
   { href: "/trust/", label: "Trust network" },
+  { href: "/professionals/", label: "Professionals" },
   { href: "/check", label: "Check a business" },
 ];
 
@@ -590,6 +591,19 @@ const section = sectionLabel ? w(sectionLabel) : "";
     .sheet {
       right: 40px;
       left: 40px;
+    }
+  }
+  /* Where the strip shows, the wordmark keeps its room: a strip too long to sit in the middle moves
+     over, never across the name. */
+  @media (min-width: 900px) {
+    .lead {
+      min-width: max-content;
+    }
+  }
+  /* Five links in the longest languages: a little less room round each until the bar is wide. */
+  @media (min-width: 900px) and (max-width: 1099px) {
+    .links a {
+      padding: 0 8px;
     }
   }
   /* Below this the strip folds into the menu. Nothing is dropped. */
