@@ -1,0 +1,297 @@
+---
+/**
+ * For lawyers, accountants and other licensed professionals: how their clients' AI assistants reach
+ * them through Surfing Dog, and why it is safe to let them. The page is about an inbox the practice
+ * runs itself, and nothing else: no hosting, no price and nothing that is not built. Every point
+ * under "Why it's safe" is what the inbox's own code does in RELEASE, the release the installer and
+ * the image run today; a Cloudflare deploy copies the newest code, which has them too, and what only
+ * that code does is named as not in a release yet. What is on out of the box is said as on: the
+ * listing setup offers, and requests a network carries (ADR-025), described in the promise's own
+ * words (src/lib/gateway.ts). A new release changes IMAGE_VERSION (src/lib/self-host.ts), and the
+ * site's test then asks for this page's release and its "not in a release yet" list to be read again.
+ */
+import Faqs from "../components/Faqs.astro";
+import ProFlow from "../components/ProFlow.astro";
+import Layout from "../layouts/Layout.astro";
+import { type Faq, faqPage } from "../lib/faq";
+import { CARRY_PROMISE, SUPPORT } from "../lib/gateway";
+
+/** The release the server install and the Docker image run, which every point below holds for. */
+const RELEASE = "0.2.0";
+
+const steps = [
+  { h: "A client asks their assistant", p: "To book a consultation, ask for a quote or send a question." },
+  {
+    h: "It finds you on Surfing Dog",
+    p: "Once you're listed, our search shows your practice and its inbox.",
+  },
+  {
+    h: "It writes to your inbox",
+    p: "At your own address, such as inbox.yourpractice.com, or Surfing Dog carries it there unless you switch that off.",
+  },
+  { h: "You answer", p: "Rules you choose can answer routine requests; the rest wait for you." },
+];
+
+const safe = [
+  {
+    h: "On your own server",
+    p: "Client data stays in your own database, on a server or Cloudflare account you control. Open source under MIT, with secrets sealed by your own key and sign-in by one-time email code.",
+  },
+  {
+    h: "Your AI handles times, not money",
+    p: "An AI you connect can reply and arrange times. It can't record a payment or refund; out of the box, a fee or discount it proposes waits for you, and only you change that.",
+  },
+  {
+    h: "No new way out for your data",
+    p: "Clients' words reach your AI, so the code never lets it send data somewhere new: no webhook, key, email destination or network. Its replies are checked for other clients' email addresses, phone numbers and keys.",
+  },
+  {
+    h: "Each client sees only their own",
+    p: "A client's assistant sees what you publish and its own request, never another client's. You can export a client's details, requests and messages, without attachments, or erase them, which your AI can't.",
+  },
+  {
+    h: "A listing, unless you say no",
+    p: "Setup offers to list you on Surfing Dog's network, switched on. Say no, and your inbox reports to no network. Listed, it sends your listing, hourly counts and receipts naming clients by a code: no messages, no names, and an email address only to check a client's pass or give them a key.",
+  },
+  {
+    h: "Requests we carry",
+    p: "On until you switch them off, in Settings → Networks → Requests from AI assistants. Each passes through Surfing Dog with the client's name, email and words, which we don't keep.",
+  },
+];
+
+const notYet = [
+  "refusing an assistant's request without the client's name and an email or phone;",
+  "refusing a key or AI app anything outside its scopes, by default (in 0.2.0, switch it on in Settings → Keys).",
+];
+
+const FAQS: readonly Faq[] = [
+  {
+    q: "Who sees my clients' data?",
+    a: "It stays on your own server or Cloudflare account, and you decide who signs in; we don't run it. An AI you connect, and the company that runs it, sees what it reads. A network you're listed on gets only what surfingdog.ai/network lists; a request we carry passes through us and isn't kept.",
+  },
+  {
+    q: "Can an AI act for me?",
+    a: "Within limits set in the code. It can read, reply and arrange times; out of the box, money is left to you, and it can never erase a client or open a new way out for your data. Every step is recorded with who took it.",
+  },
+  {
+    q: "What does it cost?",
+    a: "Running it yourself is free under the MIT licence; you pay for your own server or Cloudflare plan.",
+  },
+  {
+    q: "Do my professional rules still apply?",
+    a: "Yes. You stay responsible for your advice, your clients and your professional duties, as with any tool. Surfing Dog gives no legal or professional advice. Check your own rules, such as on confidentiality and where client data may be kept, before you start.",
+  },
+];
+
+const site = Astro.site?.toString() ?? "https://surfingdog.ai/";
+const url = new URL("/professionals/", site).toString();
+const title = "Professionals: your clients' AI, your server · Surfing Dog";
+const description =
+  "Lawyers, accountants and other licensed professionals: clients' AI assistants reach your own inbox on your own server. Open source, with AI limits in code.";
+const ld = [
+  {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    name: "Your clients' AI can reach you. Their information stays with you.",
+    description,
+    url,
+    isPartOf: { "@type": "SoftwareApplication", name: "Surfing Dog Inbox", url: new URL("/inbox/", site).toString() },
+    publisher: { "@id": `${site}#org` },
+  },
+  faqPage(FAQS, url),
+];
+---
+
+<Layout {title} {description} image="/art/og-inbox-v1.png" {ld}>
+  <section class="wrap section is-head top" aria-labelledby="pro-h">
+    <div class="copy">
+      <p class="eyebrow">Professionals</p>
+      <h1 class="h-page" id="pro-h">Your clients' AI can reach you. Their information stays with you.</h1>
+      <p class="lede">
+        For lawyers, accountants and other licensed professionals: your clients' AI assistants can find you on Surfing
+        Dog and write to your own inbox, on your own server.
+      </p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="/install/#yourself">Run it on your server</a>
+        <a class="btn btn-secondary" href="#safe">Why it's safe</a>
+      </div>
+    </div>
+    <div class="glass art-box pro-art">
+      <ProFlow />
+    </div>
+  </section>
+
+  <section class="section section-tight" aria-labelledby="how-h">
+    <div class="wrap wrap-read">
+      <h2 class="h-section" id="how-h">How it works today</h2>
+      <ol class="steps" data-reveal="stagger">
+        {
+          steps.map((s, i) => (
+            <li class="step">
+              <span class="n tabular" aria-hidden="true">
+                {i + 1}
+              </span>
+              <div>
+                <h3 class="h-card">{s.h}</h3>
+                <p class="card-text">{s.p}</p>
+              </div>
+            </li>
+          ))
+        }
+      </ol>
+      <p class="hint">{CARRY_PROMISE}</p>
+    </div>
+  </section>
+
+  <section class="section section-tight" id="safe" aria-labelledby="safe-h">
+    <div class="wrap wrap-read">
+      <div class="sec-head">
+        <div>
+          <p class="eyebrow">Why it's safe</p>
+          <h2 class="h-section" id="safe-h">What protects your clients</h2>
+          <p class="lede">
+            Each point holds in release {RELEASE}, which the server install and the Docker image run. A Cloudflare deploy
+            takes the newest code: every point, and the two below.
+          </p>
+        </div>
+      </div>
+      <ul class="grid-cards safe-grid" data-reveal="stagger">
+        {
+          safe.map((s) => (
+            <li class="glass card safe-card">
+              <h3 class="h-card">{s.h}</h3>
+              <p class="card-text">{s.p}</p>
+            </li>
+          ))
+        }
+      </ul>
+      <p class="more">
+        <a class="link" href="/network/#shared">Everything a network receives</a>
+        <span aria-hidden="true"> · </span>
+        <a class="link" href="/docs/security-and-privacy/">Security and privacy, in detail</a>
+        <span aria-hidden="true"> · </span>
+        <a class="link" href="https://github.com/surfingdogai/inbox" rel="noopener">The code</a>
+      </p>
+      <div class="not-yet">
+        <h3 class="h-card">Not yet in release {RELEASE}</h3>
+        <ul class="card-text">
+          {notYet.map((line) => <li>{line}</li>)}
+        </ul>
+      </div>
+      <div class="start" id="start">
+        <a class="btn btn-primary btn-sm" href="/install/#yourself">Install it yourself</a>
+        <p class="card-text">
+          Questions about your practice? Write to <a class="link" href={`mailto:${SUPPORT.email}`}>{SUPPORT.email}</a>.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section section-tight">
+    <div class="wrap wrap-read">
+      <Faqs faqs={FAQS} id="pro-faq-h" />
+    </div>
+  </section>
+</Layout>
+
+<style>
+  /* The trust page's two columns: the words take 1.15 parts and the drawing 1, both starting at the
+     top. Below 900px it is one column, and the drawing follows the words. */
+  .top {
+    display: grid;
+    gap: var(--sp-7);
+    align-items: start;
+  }
+  @media (min-width: 900px) {
+    .top {
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+      gap: var(--sp-8);
+    }
+  }
+  /* Capped, so its words stay the size of the page's own when the columns stack. */
+  .pro-art {
+    max-width: 460px;
+    padding: var(--sp-5) var(--sp-4);
+    border-radius: var(--radius-card);
+  }
+  @media (max-width: 480px) {
+    .pro-art {
+      padding: var(--sp-4) var(--sp-2);
+    }
+  }
+  .steps {
+    display: grid;
+    margin: var(--sp-5) 0 0;
+    padding: 0;
+    list-style: none;
+    border-top: 1px solid var(--hairline);
+  }
+  .step {
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr);
+    gap: var(--sp-3);
+    padding: var(--sp-4) 0;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .step .card-text {
+    margin-top: var(--sp-1);
+  }
+  .n {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    margin-top: 1px;
+    border: 1px solid var(--hairline-strong);
+    border-radius: 50%;
+    font-size: var(--fs-micro);
+    font-weight: 600;
+    color: var(--ink-3);
+  }
+  .safe-grid {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  @media (min-width: 760px) {
+    .safe-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  .safe-card .card-text {
+    margin-top: var(--sp-2);
+  }
+  .more {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-1) var(--sp-2);
+    font-size: var(--fs-fine);
+    color: var(--ink-3);
+  }
+  .not-yet {
+    padding: var(--sp-4) 0 0;
+    border-top: 1px solid var(--hairline);
+  }
+  .not-yet ul {
+    margin: var(--sp-2) 0 0;
+    padding-left: var(--sp-5);
+    list-style: disc;
+  }
+  .not-yet li::marker {
+    color: var(--ink-3);
+  }
+  .not-yet li + li {
+    margin-top: var(--sp-1);
+  }
+  /* The way in, where the reasons end: the install button, and who to write to. */
+  .start {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-3) var(--sp-4);
+  }
+  .start p {
+    margin: 0;
+  }
+</style>

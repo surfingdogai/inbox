@@ -60,6 +60,7 @@ export const pt: Dict = {
       Search: "Buscar",
       Inbox: "Caixa de entrada",
       "Trust network": "Rede de confiança",
+      Professionals: "Profissionais",
       Footer: "Rodapé",
       "Open doors to the agentic internet.": "Portas abertas para a internet dos agentes.",
       "Open source under the MIT licence.": "Código aberto sob a licença MIT.",

@@ -360,6 +360,19 @@
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
 }
+/* Where the strip shows, the wordmark keeps its room: a strip too long to sit in the middle moves
+   over, never across the name. */
+@media (min-width: 900px) {
+  .sd-lead {
+    min-width: max-content;
+  }
+}
+/* Five links in the longest languages: a little less room round each until the bar is wide. */
+@media (min-width: 900px) and (max-width: 1099px) {
+  .sd-links a {
+    padding: 0 8px;
+  }
+}
 @media (max-width: 899px) {
   .sd-links {
     display: none;

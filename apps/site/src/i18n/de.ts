@@ -61,6 +61,7 @@ export const de: Dict = {
       Search: "Suche",
       Inbox: "Posteingang",
       "Trust network": "Vertrauensnetz",
+      Professionals: "Freie Berufe",
       Footer: "Fußzeile",
       "Open doors to the agentic internet.": "Offene Türen ins Internet der Agenten.",
       "Open source under the MIT licence.": "Open Source unter der MIT-Lizenz.",

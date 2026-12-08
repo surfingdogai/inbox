@@ -1,0 +1,133 @@
+---
+/**
+ * The professionals page's drawing, in the hero's glass box: a client's AI finds the practice through
+ * Surfing Dog's search (the dashed line, a lookup) and writes to the practice's own inbox, on its own
+ * server (the solid line). The dotted line is a request Surfing Dog carries there, which it does for
+ * every inbox until its owner switches carried requests off (ADR-025), so the label says so. The
+ * picture at rest is the finished drawing: one dot runs along the request once, fading in and out,
+ * and under reduced motion there is no dot at all.
+ */
+const WRITE = "M134 136 C 172 136, 168 208, 206 208";
+---
+
+<svg class="pf" viewBox="0 0 360 252" role="img" aria-labelledby="pf-title">
+  <title id="pf-title">
+    Your client's AI finds you through Surfing Dog's search, then writes to your own inbox, on your own server.
+    Surfing Dog can also carry a request there, unless you switch that off.
+  </title>
+
+  <path class="pf-find" d="M134 116 C 172 116, 168 42, 206 42"></path>
+  <path class="pf-carry" d="M276 66 L 276 178"></path>
+  <path class="pf-write" d={WRITE}></path>
+
+  <text class="pf-label" x="160" y="70" text-anchor="end">finds you</text>
+  <text class="pf-label pf-strong" x="162" y="200" text-anchor="end">writes to you</text>
+  <text class="pf-label" x="286" y="110">carries it,</text>
+  <text class="pf-label" x="286" y="124">unless you</text>
+  <text class="pf-label" x="286" y="138">switch it off</text>
+
+  <g class="pf-node">
+    <rect x="14" y="104" width="120" height="44" rx="22"></rect>
+    <text x="74" y="130" text-anchor="middle">Your client's AI</text>
+  </g>
+  <g class="pf-node">
+    <rect x="206" y="20" width="140" height="44" rx="22"></rect>
+    <text x="276" y="46" text-anchor="middle">Surfing Dog search</text>
+  </g>
+  <g class="pf-node pf-inbox">
+    <rect x="206" y="180" width="140" height="56" rx="16"></rect>
+    <rect class="pf-lock" x="220" y="203" width="11" height="9" rx="2"></rect>
+    <path class="pf-lock" d="M222.5 203v-2.5a3 3 0 0 1 6 0v2.5"></path>
+    <text x="240" y="204">Your inbox</text>
+    <text class="pf-sub" x="240" y="221">on your own server</text>
+  </g>
+
+  <circle class="pf-dot" r="3" opacity="0">
+    <animateMotion path={WRITE} begin="0.6s" dur="1.8s" fill="freeze" calcMode="spline" keyTimes="0;1" keySplines="0.2 0.8 0.2 1"></animateMotion>
+    <animate attributeName="opacity" begin="0.6s" dur="1.8s" values="0;1;1;0" keyTimes="0;0.12;0.82;1" fill="freeze"></animate>
+  </circle>
+</svg>
+
+<style>
+  .pf {
+    display: block;
+    width: 100%;
+    height: auto;
+    font-family: var(--font-sans);
+  }
+  .pf-node rect {
+    fill: var(--glass-bg-strong);
+    stroke: var(--hairline-strong);
+    stroke-width: 1;
+  }
+  .pf-inbox > rect:first-child {
+    stroke: color-mix(in srgb, var(--violet) 48%, transparent);
+  }
+  .pf-node text {
+    fill: var(--ink);
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: -0.005em;
+  }
+  .pf-node .pf-sub {
+    fill: var(--ink-3);
+    font-size: 10px;
+    font-weight: 500;
+  }
+  .pf-node .pf-lock {
+    fill: none;
+    stroke: var(--violet-ink);
+    stroke-width: 1.2;
+    stroke-linecap: round;
+  }
+  .pf-find,
+  .pf-carry,
+  .pf-write {
+    fill: none;
+  }
+  .pf-find {
+    stroke: var(--ink-3);
+    stroke-width: 1;
+    stroke-dasharray: 3 4;
+  }
+  .pf-carry {
+    stroke: var(--ink-3);
+    stroke-width: 1.4;
+    stroke-dasharray: 0.1 5;
+    stroke-linecap: round;
+    opacity: 0.7;
+  }
+  .pf-write {
+    stroke: var(--violet-ink);
+    stroke-width: 1.5;
+    stroke-linecap: round;
+  }
+  .pf-label {
+    fill: var(--ink-3);
+    font-size: 10.5px;
+    font-weight: 500;
+  }
+  .pf-strong {
+    fill: var(--violet-ink);
+  }
+  .pf-dot {
+    fill: var(--violet);
+  }
+  /* On a phone the drawing is drawn smaller, so its words are written larger to stay readable. */
+  @media (max-width: 480px) {
+    .pf-node text {
+      font-size: 13px;
+    }
+    .pf-node .pf-sub {
+      font-size: 11px;
+    }
+    .pf-label {
+      font-size: 12px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pf-dot {
+      display: none;
+    }
+  }
+</style>
