@@ -35,7 +35,7 @@ import {
 } from "../src/lib/ask";
 import { hostedOwnership } from "../src/lib/hosted";
 import { OWN_WORD_NOTE, recordNote, recordView, UNCONFIRMED_NOTE } from "../src/lib/record";
-import { resultView } from "../src/lib/results";
+import { awayWords, emptyWords, foundWords, resultView, searched, withoutPlace } from "../src/lib/results";
 import { rulesFallback, rulesLine } from "../src/lib/rules";
 import { specFiles } from "../src/lib/spec";
 import { capabilities, leastOf, stateOf } from "../src/lib/status";
@@ -78,7 +78,6 @@ const NEW_OR_CHANGED = [
   "src/components/AskBox.astro",
   "src/components/CopyBlock.astro",
   "src/components/DirectoryCounts.astro",
-  "src/components/Products.astro",
   "src/lib/ask.ts",
   "src/lib/results.ts",
   "src/lib/rules.ts",
@@ -209,7 +208,7 @@ describe("the checker's pages and components", () => {
     expect(config).not.toMatch(/links=1/);
   });
 
-  it("/search checks a site without script, its hero adds no second check, and the bar and the footer link the checker and the leaderboards", () => {
+  it("/search checks a site without script, its hero adds no second check, and the bar and the footer link the checker", () => {
     const hero = read("src/components/Hero.astro");
     expect(hero).not.toMatch(/<form/);
     expect(hero).not.toContain("btn-primary");
@@ -222,10 +221,10 @@ describe("the checker's pages and components", () => {
     for (const path of ["src/components/Nav.astro", "src/components/Footer.astro"]) {
       const text = read(path);
       expect(text, path).toContain('href: "/check"');
-      expect(text, path).toContain('href: "/leaderboard"');
       expect(text, path).toContain('{ href: "/guides/", label: "Guides" }');
     }
     const footer = read("src/components/Footer.astro");
+    expect(footer).toContain('href: "/leaderboard"');
     expect(footer).toContain('href: "/about/"');
     expect(footer).toContain('href: "/faq/"');
   });
@@ -352,12 +351,28 @@ describe("the setup guidance", () => {
 });
 
 describe("the home page and the three products", () => {
-  it("the home page is the line, the box, the counts, a line on checking a business, two things to copy and the three products, and nothing else", () => {
+  it("the home page is one promise, the box, one count and two ways in, and nothing else", () => {
     const home = read("src/pages/index.astro");
-    for (const part of ["<AskBox", "<DirectoryCounts", "<CopyBlock", "<Products", "minimalFooter"]) {
-      expect(home, part).toContain(part);
-    }
-    // The explainer moved to /search; none of its sections stay on the home page.
+    for (const part of ["<AskBox", "<DirectoryCounts brief", "minimalFooter"]) expect(home, part).toContain(part);
+    expect(home).toContain('const PROMISE = "Book it without the calls and emails.";');
+    // Few words, on purpose: what a visitor reads fits on one screen (22 December 2026).
+    const words = visible(home.slice(home.indexOf("<section"), home.lastIndexOf("</section>")))
+      .replace(/<[^>]+>|\{[^}]*\}/g, " ")
+      .split(/\s+/)
+      .filter((w) => /\p{L}/u.test(w));
+    expect(words.length).toBeLessThan(70);
+    // The two ways in: the address for a person's AI, and the check of a business's website, right there.
+    expect(home).toContain('const MCP = "https://surfingdog.ai/mcp";');
+    expect(home).toContain('aria-label="Copy the address for your AI"');
+    expect(home).toMatch(/<form class="way-row" method="post" action="\/check">[\s\S]*name="url"/);
+    expect(home).toContain('href="/assistants/"');
+    expect(home).toContain('href="/inbox/"');
+    // Every search it suggests names a kind and a place, and no two share either.
+    const tries = [...(home.match(/const TRY = \[([^\]]+)\]/)?.[1] ?? "").matchAll(/"([^"]+) in ([^"]+)"/g)];
+    expect(tries.length).toBeGreaterThanOrEqual(4);
+    expect(new Set(tries.map((t) => t[1])).size).toBe(tries.length);
+    expect(new Set(tries.map((t) => t[2])).size).toBe(tries.length);
+    // The explainer lives on /search, at rest; none of its sections are on the home page.
     for (const moved of [
       "<Hero",
       "<WhatAiSees",
@@ -370,22 +385,41 @@ describe("the home page and the three products", () => {
       expect(home, moved).not.toContain(moved);
       expect(read("src/pages/search.astro"), moved).toContain(moved);
     }
-    expect(home).toContain("https://surfingdog.ai/mcp");
-    // Each copy is a heading, each button is named for what it copies, and only the address is monospace.
+    // A copy block elsewhere is a heading, and each button is named for what it copies.
     const block = read("src/components/CopyBlock.astro");
     expect(block).toContain('<h2 class="cb-title">');
     expect(block).toMatch(/aria-label=\{`Copy: \$\{title\}`\}/);
     expect(block).toMatch(/aria-label=\{`Copy: \$\{title\}, in plain words`\}/);
     expect(block).toMatch(/<details class="cb-alt">/);
-    expect(home.match(/\baddress\b\s*\n/g)?.length).toBe(1);
-    expect(read("src/components/Products.astro")).toContain('<h3 class="p-name">');
-    expect(home).toContain("Open doors to the agentic internet.");
-    // The install line is the install page's, word for word, and points at the real guide.
-    const line = (path: string) => read(path).match(/"(Install Surfing Dog Inbox for my business\.[^"]+)"/)?.[1];
-    expect(line("src/pages/index.astro")).toBeDefined();
-    expect(line("src/pages/index.astro")).toBe(line("src/pages/install.astro"));
-    expect(line("src/pages/index.astro")).toContain("https://surfingdog.ai/install.md");
+    // The install line is the install page's, and points at the real guide.
+    const line = read("src/pages/install.astro").match(/"(Install Surfing Dog Inbox for my business\.[^"]+)"/)?.[1];
+    expect(line).toContain("https://surfingdog.ai/install.md");
     expect(existsSync(site("public/install.md"))).toBe(true);
+  });
+
+  it("a search shows its answers alone, and the menu is short", () => {
+    const search = read("src/pages/search.astro");
+    // Marked before the first paint, so the page's own explanation never flashes over the answers.
+    expect(search).toContain('document.documentElement.dataset.searching = "";');
+    expect(search).toContain(":global(html[data-searching] [data-rest])");
+    const nav = read("src/components/Nav.astro");
+    const count = (name: string) =>
+      (nav.match(new RegExp(`const ${name}: Link\\[\\] = \\[([\\s\\S]*?)\\n\\];`))?.[1] ?? "").match(/href:/g)
+        ?.length ?? 0;
+    expect(count("links")).toBe(4);
+    expect(count("links") + count("extras") + count("more")).toBeLessThanOrEqual(14);
+    // What left the menu is in the footer: nothing is lost.
+    const footer = read("src/components/Footer.astro");
+    for (const href of [
+      "/directory/",
+      "/leaderboard",
+      "/network/#ranking",
+      "/how-it-works/",
+      "/requests/",
+      "/sponsors/",
+      "/technical/",
+    ])
+      expect(footer, href).toContain(`href: "${href}"`);
   });
 
   it("the inbox is the business's own, and the network is a separate choice that records receipts", () => {
@@ -421,22 +455,18 @@ describe("the home page and the three products", () => {
     expect(llms).toContain("https://surfingdog.ai/network#shared");
     // The short version of what a network gets never says it gets nothing about customers: the
     // detailed list (install.md Step 5, /network#shared) includes a first-time customer's email.
-    for (const path of ["src/pages/faq.astro", "src/pages/trust.astro", "src/components/Products.astro"]) {
+    for (const path of ["src/pages/faq.astro", "src/pages/trust.astro"]) {
       expect(visible(read(path)), path).not.toMatch(/never (your|its) customers/i);
     }
     expect(visible(read("src/pages/network.astro"))).not.toMatch(/directory of inboxes/);
   });
 
-  it("the home page's first action is checking your business, and every blog post links the checker", () => {
+  it("the home page has the checker's own field, and every blog post links the checker", () => {
+    // Since 22 December 2026 the box comes first, for the person looking for a business, and an owner types a
+    // website into the checker's own field under it, with no page in between.
     const home = read("src/pages/index.astro");
-    // Right under the box, before the counts: one button to the checker, and why, in one short line.
-    const check = home.indexOf('<a class="btn btn-secondary btn-sm check-go" href="/check">');
-    expect(check).toBeGreaterThan(home.indexOf("<AskBox"));
-    expect(check).toBeLessThan(home.indexOf("<DirectoryCounts"));
-    expect(visible(home)).toMatch(/Check your business\s*<svg/);
-    expect(home).toContain("See what a customer's AI can do on your website, and what's missing.");
-    // Fewer words: the old heading and paragraph are gone, and the guides stay a link in the bar.
-    expect(home).not.toContain("Can a customer's AI assistant book with you?");
+    expect(home.indexOf('action="/check"')).toBeGreaterThan(home.indexOf("<AskBox"));
+    expect(home).toContain("See what your customers’ AI can do with you today. Free, no sign-up.");
     expect(read("src/components/Nav.astro")).toContain('{ href: "/guides/", label: "Guides" }');
     const posts = readdirSync(site("src/content/blog")).filter((f) => f.endsWith(".md"));
     expect(posts.length).toBeGreaterThanOrEqual(7);
@@ -476,18 +506,15 @@ describe("the home page and the three products", () => {
   it("what the home page says matches the status pills", () => {
     const home = visible(read("src/pages/index.astro"));
     const counts = visible(read("src/components/DirectoryCounts.astro"));
-    // It lists and tracks agent-ready businesses, counts every business an assistant can book or order from (since
-    // 22 November 2026, the agent-ready one count under it; how many were checked stays internal), and its box checks
-    // any address: the directory, the crawler, the businesses it finds and the checker are live.
-    expect(home).toMatch(/lists and tracks agent-ready businesses/);
+    // It finds a business and its own page, counts every business an assistant can book or order from (since
+    // 22 November 2026; how many were checked stays internal), and its box checks any address: the directory, the
+    // crawler, the businesses it finds and the checker are live.
+    expect(home).toMatch(/go straight to its own booking or ordering page/);
     expect(counts).toContain("{BOOK_OR_ORDER_LABEL}");
     expect(BOOK_OR_ORDER_LABEL).toBe("businesses an assistant can book or order from");
     expect(counts).not.toMatch(/businesses checked/);
     expect(read("src/components/AskBox.astro")).toMatch(/action="\/check"/);
     for (const id of ["directory", "crawler", "crawled", "checker", "search"]) expect(stateOf(id), id).toBe("live");
-    // The Search product finds and checks: its pill is the least live of the parts it names.
-    const products = read("src/components/Products.astro");
-    expect(products).toContain('state: leastOf("search", "directory", "checker")');
     expect(leastOf("search", "directory", "checker")).toBe("live");
     // Against a part that stays coming whichever way the hosted pilot's switch is (src/lib/hosted.ts).
     expect(leastOf("search", "fan-out")).toBe("coming");
@@ -858,13 +885,14 @@ describe("the home page and the three products", () => {
     const found = resultView({
       domain: "crumb.example",
       name: "Crumb",
-      level: "bookable",
+      description: "Bread and cakes.",
       category: { primary: { label: "Bakery" } },
       place: { locality: "Porto", country: "PT" },
       accepts: { kinds: ["ask", "book"] },
       doors: [
-        { type: "mcp", status: "live" },
-        { type: "a2a", status: "down" },
+        { type: "mcp", status: "live", url: "https://crumb.example/mcp", kinds: ["ask"] },
+        { type: "platform:gone", status: "down", url: "https://gone.example/crumb", kinds: ["book"] },
+        { type: "platform:thefork", status: "live", url: "https://www.thefork.pt/restaurante/crumb", kinds: ["book"] },
       ],
       found: { checked_at: "2026-10-05T10:00:00Z" },
     });
@@ -872,14 +900,74 @@ describe("the home page and the three products", () => {
       name: "Crumb",
       href: "https://crumb.example",
       where: "Bakery · Porto, PT",
-      takes: "Takes messages, bookings",
-      found: "Found on its own website, checked 5 Oct 2026.",
-      tags: [
-        { text: "Bookable", on: false },
-        { text: "MCP", on: false },
-      ],
+      about: "Bread and cakes.",
+      action: { kind: "book", label: "Book", href: "https://www.thefork.pt/restaurante/crumb", via: "on TheFork" },
+      also: null,
+      open: false,
+      direct: false,
+      found: "Seen on its website, 5 Oct 2026",
+      details: "/b/crumb.example",
       pays: null,
     });
+    // The button opens a page a person can use to do it: never a machine's address, a gift card, a sign-in or a
+    // review page; with none, the business's own website. What was asked for goes on the button.
+    const doorsOf = (...urls: [string, string][]) =>
+      urls.map(([url, kind]) => ({ type: "platform:squire", status: "live", url, kinds: [kind] }));
+    const act = (doors: unknown[], wants: "book" | "order" | "" = "") =>
+      resultView({ domain: "d.example", doors }, wants)?.action;
+    for (const bad of [
+      "https://d.example/_api/mcp",
+      "https://d.example/.well-known/ucp",
+      "https://book.example/d/buy/gift-certificate",
+      "https://book.example/login?next=d",
+      "https://book.example/d/reviews",
+      "javascript:alert(1)",
+    ])
+      expect(act(doorsOf([bad, "book"])), bad).toEqual({
+        kind: "visit",
+        label: "Website",
+        href: "https://d.example",
+        via: "",
+      });
+    const both = doorsOf(["https://a.example/d", "book"], ["https://b.example/d", "order"]);
+    expect(act(both)?.label).toBe("Book");
+    expect(act(both, "order")?.label).toBe("Order");
+    expect(resultView({ domain: "d.example", doors: both })?.also?.label).toBe("Order");
+    // A door on its own site that takes bookings is one an assistant uses by itself.
+    expect(
+      resultView({ domain: "i.example", doors: [{ type: "inbox", status: "live", kinds: ["book"] }] })?.direct,
+    ).toBe(true);
+    // Distances: miles where people use them, nothing when the network knows its town alone.
+    expect(awayWords(12, "maps", "DE")).toBe("12 km away");
+    expect(awayWords(12, "maps", "US")).toBe("7 mi away");
+    expect(awayWords(0.2, "exact", "FR")).toBe("under 1 km away");
+    expect(awayWords(2, "town", "US")).toBe("");
+    expect(awayWords(null, "maps", "US")).toBe("");
+    // Its own words, on one line; a word processor's leftovers are nobody's words.
+    expect(resultView({ domain: "w.example", description: "Normal 0 false false false EN-US JA X-NONE" })?.about).toBe(
+      "",
+    );
+    expect(resultView({ domain: "w.example", description: `${"word ".repeat(40)}` })?.about.length).toBeLessThanOrEqual(
+      111,
+    );
+    // What the network read in the search, and the words left when nothing is there and the nearest are asked for.
+    const at = searched({
+      action: { asked: "book" },
+      place: { known: true, name: "Chicago", country: "US", asked: "Chicago", lat: 41.8, lng: -87.6 },
+    });
+    expect(at).toMatchObject({ wants: "book", place: "Chicago", country: "US", point: "41.8,-87.6", whole: true });
+    expect(foundWords(at, 17, false)).toBe("17 in and around Chicago.");
+    expect(foundWords({ ...at, nearest: true }, 3, false)).toBe("None in Chicago yet. The nearest:");
+    expect(foundWords(searched({}), 1, false)).toBe("1 business.");
+    expect(emptyWords(at)).toBe("Nothing listed in Chicago for that yet.");
+    for (const [said, asked, left] of [
+      ["Vet in Chicago", "Chicago", "Vet"],
+      ["dentista em Lisboa", "Lisboa", "dentista"],
+      ["coiffeur à Paris", "Paris", "coiffeur"],
+      ["Austin haircut", "Austin", "haircut"],
+      ["bakery", "", "bakery"],
+    ] as const)
+      expect(withoutPlace(said, asked), said).toBe(left);
     // How it is paid: the network's names for each way, what the business declared first and what was only seen
     // after, each card brand inside Card, never the UCP protocol, anything malformed left out, and how many more.
     const paid = resultView({
@@ -900,8 +988,6 @@ describe("the home page and the three products", () => {
       },
     });
     expect(paid?.pays).toEqual({ declared: ["Card (Visa)", "Cash"], seen: ["Apple Pay", "Shop Pay"], more: 0 });
-    // Payment is said once, by that line.
-    expect(paid?.takes).toBe("Takes orders");
     const many = resultView({
       domain: "many.example",
       accepts: {
@@ -919,24 +1005,15 @@ describe("the home page and the three products", () => {
       seen: ["PayPal", "Apple Pay", "Google Pay"],
       more: 2,
     });
-    expect(resultView({ domain: "none.example", accepts: { kinds: ["pay"] } })?.takes).toBe("Takes payment");
-    const member = resultView({ domain: "inbox.example", name: "", answering: true, item_types: ["booking"] });
+    const member = resultView({ domain: "inbox.example", name: "" });
     expect(member?.name).toBe("inbox.example");
-    expect(member?.tags[0]).toEqual({ text: "Answering", on: true });
     expect(member?.found).toBe("");
     expect(resultView({ domain: "x.example", url: "javascript:alert(1)" })?.href).toBe("https://x.example");
-    // Door types as people say them: a platform by its name, "other" by its protocol or not at all.
-    const tagsOf = (doors: unknown[]) => resultView({ domain: "d.example", doors })?.tags.map((t) => t.text);
-    expect(
-      tagsOf([
-        { type: "platform:shopify", status: "live" },
-        { type: "platform:square-online", status: "live" },
-        { type: "other", status: "live" },
-        { type: "other", status: "live", protocol: "ARP" },
-        { type: "agent_inbox", status: "live" },
-        { type: "some_long_unknown_type", status: "live" },
-      ]),
-    ).toEqual(["Shopify", "Square Online", "ARP", "Inbox"]);
+    // Software by the name its maker writes.
+    const via = (type: string) => act([{ type, status: "live", url: "https://s.example/d", kinds: ["book"] }])?.via;
+    expect(via("platform:square-online")).toBe("on Square Online");
+    expect(via("platform:glossgenius")).toBe("on GlossGenius");
+    expect(via("platform:booking-com")).toBe("on Booking.com");
   });
 
   it("the trust page states the rules in force from /v1/ranking, and its fallback never names an old version", () => {
@@ -971,7 +1048,6 @@ describe("the home page and the three products", () => {
       "src/components/Footer.astro",
       "src/components/Hero.astro",
       "src/components/FairOrder.astro",
-      "src/components/Products.astro",
       "src/pages/index.astro",
       "src/pages/search.astro",
       "src/pages/trust.astro",
@@ -1663,11 +1739,7 @@ describe("what the directory and the connector claim", () => {
   });
 
   it("says the connector finds and links, carries a request only where a business has its own inbox, and never that it books or lists verified businesses", () => {
-    for (const path of [
-      "src/pages/assistants/index.astro",
-      "src/pages/assistants/[slug].astro",
-      "src/pages/index.astro",
-    ]) {
+    for (const path of ["src/pages/assistants/index.astro", "src/pages/assistants/[slug].astro"]) {
       const text = visible(read(path));
       expect(text, path).toMatch(/finds businesses/);
       expect(text, path).toMatch(/own inbox|your inbox/);

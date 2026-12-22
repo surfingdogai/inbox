@@ -1,33 +1,30 @@
 ---
 import AskBox from "../components/AskBox.astro";
-import CopyBlock from "../components/CopyBlock.astro";
 import DirectoryCounts from "../components/DirectoryCounts.astro";
 import Mark from "../components/Mark.astro";
-import Products from "../components/Products.astro";
 import Layout from "../layouts/Layout.astro";
 import { ADD_HREF, ADD_LABEL } from "../lib/add";
-import { HOSTED_HOME, HOSTED_INBOX_LD } from "../lib/hosted";
+import { HOSTED_INBOX_LD } from "../lib/hosted";
 
 /**
- * The home page: what Surfing Dog is in one line, one box, and right under it the first thing to do,
- * checking your business (/check, the checker); then the live counts, two things to copy into your AI,
- * and the three products. Everything else lives on the products' own pages: the search explainer on
- * /search, the inbox on /inbox, the rules on /trust, the guides on /guides.
+ * The home page: one promise, one box, and two ways in. The promise is what a person gets; the box finds a
+ * business and its own page to book or order at; then the address to give your AI, and, for a business, the
+ * check of what a customer's AI can do with it today. Everything else lives on its own page: the inbox on
+ * /inbox, the order's rules on /trust, the guides on /guides.
  */
 const TAGLINE = "Open doors to the agentic internet.";
-const WHAT = "Surfing Dog lists and tracks agent-ready businesses: the ones AI agents can message, book and buy from.";
+const PROMISE = "Book it without the calls and emails.";
+const WHAT =
+  "Find a business by what it does and where, and go straight to its own booking or ordering page, whatever software it uses. Search it here, or let your AI do it.";
 const MCP = "https://surfingdog.ai/mcp";
-const SEARCH_LINE =
-  "Use https://surfingdog.ai/llms.txt to find businesses I can book or buy from, and reach them directly.";
-// The same line as /install: the guide it points at is written for an AI to follow.
-const INSTALL_LINE =
-  "Install Surfing Dog Inbox for my business. Follow the instructions at https://surfingdog.ai/install.md exactly, ask me before anything that costs money or changes DNS, and verify each step before moving on.";
-// Once the hosted pilot opens (src/lib/hosted.ts), the panel offers the hosted inbox before the line.
-const INBOX_PANEL = HOSTED_HOME ?? {
-  title: "Install your own inbox",
-  lead: null,
-  what: "Give this to your AI. It sets up an open-source inbox that is yours, at your own address, where agents write to you directly. It asks before anything that costs money.",
-};
+/** What the box suggests: different kinds of business in different places, each checked to answer. */
+const TRY = [
+  "Haircut in Austin",
+  "Dentist in Berlin",
+  "Massage in London",
+  "Sushi in San Francisco",
+  "Boat tour in Miami",
+];
 
 const site = Astro.site?.toString() ?? "https://surfingdog.ai/";
 const org = `${site}#org`;
@@ -65,7 +62,7 @@ const ld = [
     url: new URL("/search/", site).toString(),
     serviceType: "Directory of businesses that AI agents can reach",
     description:
-      "Find and check agent-ready businesses, whatever software they use: what an AI agent can do with each one, through which door, checked on the business's own site. Search it from a browser, or from your AI over MCP, REST or llms.txt.",
+      "Find a business by what it does and where, and book or order at its own page, whatever software it uses. Search it from a browser, or from your AI over MCP, REST or llms.txt.",
     provider: { "@id": org },
     offers: { "@type": "Offer", price: "0", priceCurrency: "EUR", description: "Listing is free" },
   },
@@ -96,8 +93,8 @@ const ld = [
 ---
 
 <Layout
-  title="Surfing Dog · Agent-ready businesses, listed and tracked"
-  description={`${WHAT} Search them, check a website, or install your own open-source inbox, where agents write to you directly. Ranked by published rules that reward kept promises, never by payment.`}
+  title="Surfing Dog · Book it without the calls and emails"
+  description={`${WHAT} Nobody pays for a place.`}
   image="/art/og-network-v1.png"
   ld={ld}
   minimalFooter
@@ -119,51 +116,62 @@ const ld = [
 
   <section class="wrap" aria-labelledby="home-h">
     <div class="home">
-    <div class="brand">
-      <Mark size={56} class="home-mark" />
-      <h1 class="word" id="home-h">Surfing Dog</h1>
-      <span class="draw" aria-hidden="true"></span>
-      <p class="tag">{TAGLINE}</p>
-    </div>
+      <div class="brand">
+        <Mark size={48} class="home-mark" />
+        <h1 class="word" id="home-h">Surfing Dog</h1>
+        <span class="draw" aria-hidden="true"></span>
+      </div>
+      <p class="promise">{PROMISE}</p>
 
-    <p class="what">{WHAT}</p>
+      <div class="box">
+        <AskBox id="home-ask" size="lg" placeholder="What do you need, and where?" />
+        <p class="try">
+          {
+            TRY.map((t) => (
+              <a class="link" href={`/search/?q=${encodeURIComponent(t)}`}>
+                {t}
+              </a>
+            ))
+          }
+        </p>
+      </div>
 
-    <div class="box">
-      <AskBox id="home-ask" size="lg" />
-    </div>
+      <DirectoryCounts brief />
 
-    <p class="home-check">
-      <a class="btn btn-secondary btn-sm check-go" href="/check">
-        Check your business
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M5 12h14M13 6l6 6-6 6"></path>
-        </svg>
-      </a>
-      <span class="check-why">See what a customer's AI can do on your website, and what's missing.</span>
-      <a class="link add-go" href={ADD_HREF}>{ADD_LABEL}</a>
-    </p>
+      <div class="ways">
+        <section class="way" aria-labelledby="way-ai">
+          <h2 class="way-h" id="way-ai">From your AI</h2>
+          <p class="way-p">Give it this address once. Then just ask: “find me a dentist for Tuesday”.</p>
+          <div class="way-row">
+            <code class="way-addr">{MCP}</code>
+            <button class="cb-copy" type="button" data-copy={MCP} aria-label="Copy the address for your AI" hidden>Copy</button>
+          </div>
+          <p class="way-more"><a class="link" href="/assistants/">How, in each assistant</a></p>
+        </section>
 
-    <DirectoryCounts />
-
-    <div class="copies">
-      <CopyBlock
-        title="Search from your AI"
-        what="Add this address to your assistant as a connector. It finds businesses and links their doors; where one has its own inbox, it can ask it, get a quote or request a booking there."
-        value={MCP}
-        address
-        alt={{ label: "Or say it in plain words", value: SEARCH_LINE }}
-        more={{ href: "/assistants/", label: "Each assistant's steps" }}
-      />
-      <CopyBlock
-        title={INBOX_PANEL.title}
-        lead={INBOX_PANEL.lead}
-        what={INBOX_PANEL.what}
-        value={INSTALL_LINE}
-        more={{ href: "/install/", label: "What it does, step by step" }}
-      />
-    </div>
-
-    <Products />
+        <section class="way" aria-labelledby="way-biz">
+          <h2 class="way-h" id="way-biz">Own a business?</h2>
+          <p class="way-p">See what your customers’ AI can do with you today. Free, no sign-up.</p>
+          <form class="way-row" method="post" action="/check">
+            <label class="sr" for="home-check">Your website</label>
+            <input
+              class="way-in"
+              id="home-check"
+              name="url"
+              type="text"
+              inputmode="url"
+              autocomplete="url"
+              autocapitalize="off"
+              spellcheck="false"
+              maxlength="2048"
+              placeholder="yourbusiness.com"
+              required
+            />
+            <button class="cb-copy" type="submit">Check</button>
+          </form>
+          <p class="way-more"><a class="link" href={ADD_HREF}>{ADD_LABEL}</a> · <a class="link" href="/inbox/">Get your own inbox</a></p>
+        </section>
+      </div>
     </div>
   </section>
 </Layout>
@@ -173,10 +181,10 @@ const ld = [
   .home {
     display: grid;
     justify-items: center;
-    gap: var(--sp-7);
-    max-width: 760px;
+    gap: var(--sp-6);
+    max-width: 720px;
     margin-inline: auto;
-    padding-block: clamp(40px, 9vh, 104px) var(--sp-7);
+    padding-block: clamp(36px, 10vh, 120px) var(--sp-7);
     text-align: center;
   }
   .brand {
@@ -184,13 +192,10 @@ const ld = [
     justify-items: center;
     gap: var(--sp-2);
   }
-  .brand :global(.home-mark) {
-    margin-bottom: var(--sp-1);
-  }
   .word {
     margin: 0;
     font-family: var(--font-display);
-    font-size: clamp(30px, 4.4vw, 42px);
+    font-size: clamp(28px, 4vw, 38px);
     font-weight: 600;
     line-height: 1.05;
     letter-spacing: -0.03em;
@@ -199,7 +204,7 @@ const ld = [
   /* The four-colour line, drawing itself once under the wordmark. */
   .draw {
     display: block;
-    width: 112px;
+    width: 104px;
     height: 2px;
     margin-top: var(--sp-1);
     border-radius: var(--radius-pill);
@@ -212,76 +217,162 @@ const ld = [
       transform: scaleX(0);
     }
   }
-  .tag {
-    margin: var(--sp-1) 0 0;
-    font-size: var(--fs-fine);
-    letter-spacing: 0.02em;
-    color: var(--ink-3);
-  }
-  .what {
-    max-width: 46ch;
-    margin: calc(var(--sp-3) * -1) 0 0;
+  .promise {
+    margin: calc(var(--sp-2) * -1) 0 0;
     font-size: var(--fs-lede);
     line-height: 1.5;
     color: var(--ink-2);
     text-wrap: balance;
   }
   .box {
-    width: 100%;
-    max-width: 600px;
-  }
-  /* The first thing to do, close under the box: one quiet button, and why under it. */
-  .home-check {
     display: grid;
-    justify-items: center;
-    gap: var(--sp-2);
-    max-width: 52ch;
-    margin: calc(var(--sp-4) - var(--sp-7)) 0 0;
+    gap: var(--sp-3);
+    width: 100%;
+    max-width: 580px;
   }
-  .check-go svg {
-    width: 15px;
-    height: 15px;
-    color: var(--violet-ink);
-    transition: transform var(--dur-fast) var(--ease);
-  }
-  .check-go:hover svg,
-  .check-go:focus-visible svg {
-    transform: translateX(2px);
-  }
-  .add-go {
+  .try {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--sp-1) var(--sp-4);
+    margin: 0;
     font-size: var(--fs-fine);
     color: var(--ink-3);
   }
-  .check-why {
-    font-size: var(--fs-ui);
-    line-height: var(--lh-ui);
-    color: var(--ink-3);
-    text-wrap: balance;
+  .try .link {
+    color: inherit;
   }
-  .copies {
+  .try .link:hover,
+  .try .link:focus-visible {
+    color: var(--ink);
+  }
+  /* Two ways in, side by side: the same shape, so neither shouts. */
+  .ways {
     display: grid;
     gap: var(--sp-6);
     width: 100%;
+    margin-top: var(--sp-4);
     padding-top: var(--sp-6);
     border-top: 1px solid var(--hairline);
+    text-align: left;
   }
-  @media (min-width: 720px) {
-    .copies {
+  @media (min-width: 680px) {
+    .ways {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: var(--sp-7);
     }
   }
+  .way {
+    display: grid;
+    align-content: start;
+    gap: var(--sp-2);
+    min-width: 0;
+  }
+  .way-h {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: var(--fs-ui);
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .way-p {
+    margin: 0;
+    min-height: 3em;
+    font-size: var(--fs-fine);
+    line-height: 1.5;
+    color: var(--ink-3);
+  }
+  .way-row {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    height: 42px;
+    margin: 0;
+    padding: 0 6px 0 14px;
+    border: 1px solid var(--hairline-strong);
+    border-radius: var(--radius-pill);
+    transition: border-color var(--dur-fast) var(--ease);
+  }
+  .way-row:focus-within {
+    border-color: var(--violet-ink);
+    outline: var(--focus-width) solid var(--focus);
+    outline-offset: var(--focus-offset);
+  }
+  .way-addr,
+  .way-in {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--fs-fine);
+    color: var(--ink);
+  }
+  .way-in {
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font: inherit;
+    /* 16px on a phone, or Safari zooms the page in. */
+    font-size: 16px;
+    outline: none;
+  }
+  @media (min-width: 768px) {
+    .way-in {
+      font-size: var(--fs-fine);
+    }
+  }
+  .way-in::placeholder {
+    color: var(--ink-3);
+    opacity: 1;
+  }
+  .cb-copy {
+    flex: none;
+    height: 30px;
+    padding: 0 14px;
+    border: 1px solid var(--hairline-strong);
+    border-radius: var(--radius-pill);
+    background: transparent;
+    font: inherit;
+    font-size: var(--fs-fine);
+    color: var(--ink);
+    cursor: pointer;
+    transition: background-color var(--dur-fast) var(--ease);
+  }
+  .cb-copy:hover {
+    background: var(--pill-bg-hover);
+  }
+  .cb-copy[hidden] {
+    display: none;
+  }
+  .way-more {
+    margin: 0;
+    font-size: var(--fs-fine);
+    color: var(--ink-3);
+  }
+  .way-more .link {
+    color: inherit;
+  }
+  .sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
   @media (prefers-reduced-motion: reduce) {
     .draw {
       animation: none;
-    }
-    .check-go svg {
-      transition: none;
     }
   }
 </style>
 
 <script>
   import { wireCopyButtons } from "../lib/copy";
-  wireCopyButtons(".copies [data-copy]");
+  wireCopyButtons(".ways [data-copy]");
 </script>

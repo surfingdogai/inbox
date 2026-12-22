@@ -1610,6 +1610,152 @@ section[aria-labelledby="live-h"]:has(~ section[aria-labelledby="result-h"]) {
   font-size: var(--fs-mono);
   overflow-wrap: anywhere;
 }
+/* A town's list of businesses to book (city.html): what each is on the left, its own booking page on the right, as
+   the site's search shows a result (search.astro). */
+.sd-pl {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--hairline);
+}
+.sd-pl li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--sp-2) var(--sp-5);
+  align-items: start;
+  padding: var(--sp-4) 0;
+  border-bottom: 1px solid var(--hairline);
+}
+.sd-pl-main {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.sd-pl-name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-h-card);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.sd-pl-name a {
+  color: inherit;
+  text-decoration: none;
+}
+.sd-pl-name a:hover,
+.sd-pl-name a:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+.sd-pl-kind,
+.sd-pl-about,
+.sd-pl-quiet {
+  margin: 0;
+  font-size: var(--fs-fine);
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.sd-pl-about,
+.sd-pl-quiet {
+  color: var(--ink-3);
+}
+.sd-pl-quiet {
+  font-size: var(--fs-micro);
+}
+.sd-pl-act {
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+  margin: 0;
+}
+.sd-pl-via {
+  max-width: 128px;
+  font-size: var(--fs-micro);
+  line-height: 1.4;
+  text-align: right;
+  color: var(--ink-3);
+}
+/* Thin and tinted, drawn in full on hover, so forty of them stay quiet. */
+.sd-go {
+  min-width: 78px;
+  justify-content: center;
+  border: 1px solid color-mix(in srgb, var(--violet-ink) 55%, transparent);
+  background: color-mix(in srgb, var(--violet) 14%, transparent);
+  box-shadow: none;
+  font-weight: 500;
+  color: var(--ink);
+}
+.sd-go:hover,
+.sd-go:focus-visible {
+  border-color: var(--violet-ink);
+  background: color-mix(in srgb, var(--violet) 30%, transparent);
+}
+/* Links with a count, in columns that fill the width: a town's kinds, a country's towns, the towns nearby. */
+.sd-ct {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: var(--sp-2) var(--sp-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-card);
+}
+h2 + .sd-ct {
+  margin: var(--sp-3) 0 0;
+}
+/* A business reached at its own page (result.html): its buttons side by side, the software's name quiet inside the
+   button, and the full check folded under everything a person came for. */
+.sd-reach {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  margin: var(--sp-5) 0 var(--sp-3);
+}
+.sd-reach-via {
+  margin-left: 6px;
+  font-weight: 400;
+  opacity: 0.72;
+}
+.sd-full {
+  margin-top: var(--sp-6);
+}
+.sd-full > summary {
+  font-size: var(--fs-fine);
+  font-weight: 500;
+  color: var(--ink-3);
+  cursor: pointer;
+  list-style: none;
+}
+.sd-full > summary::-webkit-details-marker {
+  display: none;
+}
+.sd-full > summary > span {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: var(--sp-4) 0;
+  border-top: 1px solid var(--hairline);
+}
+.sd-full > summary > span::before {
+  content: "";
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-right: 1px solid currentColor;
+  border-bottom: 1px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform var(--dur-fast) var(--ease-out-soft);
+}
+.sd-full[open] > summary > span::before {
+  transform: rotate(45deg);
+}
+.sd-full > summary:hover,
+.sd-full[open] > summary {
+  color: var(--ink);
+}
 /* A result's capabilities that do not apply to its kind of business, folded under its table: its
    summary is one plain line across the card, with no chevron. Written after the general rules, so the
    card's own line outranks them, and after the bar's menu summary, which comes earlier. */
@@ -1703,6 +1849,7 @@ section[aria-labelledby="live-h"]:has(~ section[aria-labelledby="result-h"]) {
   .sd-live-row {
     animation: none;
   }
+  .sd-full > summary > span::before,
   .sd-more > summary::before {
     transition: none;
   }

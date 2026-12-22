@@ -43,9 +43,15 @@
  */
 import { AGENT_REQUESTS_HREF } from "../lib/agent-requests";
 import { BOOK_OR_ORDER_HREF, BOOK_OR_ORDER_LABEL } from "../lib/ask";
+
+interface Props {
+  /** The headline alone, as the home page shows it: every other count is one click away, on its list. */
+  brief?: boolean;
+}
+const { brief = false } = Astro.props;
 ---
 
-<div class="counts" data-counts>
+<div class:list={["counts", { "is-brief": brief }]} data-counts>
   <p class="c-main">
     <a class="c-head c-link" href={BOOK_OR_ORDER_HREF} data-head><b class="c-n tabular" data-head-n aria-hidden="true">–</b>&nbsp;<span data-head-label>{BOOK_OR_ORDER_LABEL}</span></a>
   </p>
@@ -142,6 +148,21 @@ import { BOOK_OR_ORDER_HREF, BOOK_OR_ORDER_LABEL } from "../lib/ask";
     clip: rect(0 0 0 0);
     white-space: nowrap;
     border: 0;
+  }
+  .is-brief .c-caps,
+  .is-brief .c-note,
+  .is-brief .c-links,
+  .is-brief .c-via,
+  .is-brief .c-agents {
+    display: none;
+  }
+  .is-brief .c-main {
+    font-size: var(--fs-fine);
+    color: var(--ink-3);
+  }
+  .is-brief .c-n {
+    font-size: var(--fs-ui);
+    color: var(--ink-2);
   }
   .c-note,
   .c-links,

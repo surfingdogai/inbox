@@ -7,7 +7,6 @@ import {
   HOSTED_CTA,
   HOSTED_FAQ,
   HOSTED_HERO,
-  HOSTED_HOME,
   HOSTED_HOW,
   HOSTED_HOW_DATA,
   HOSTED_INBOX_LD,
@@ -23,7 +22,6 @@ import {
   hostedCta,
   hostedFaq,
   hostedHero,
-  hostedHome,
   hostedHow,
   hostedHowData,
   hostedInboxLd,
@@ -337,7 +335,6 @@ describe("hosted first, once the pilot is open", () => {
   it("builds the site with the words for the state the switch is in", () => {
     expect(HOSTED_HERO).toEqual(hostedHero(HOSTED_PILOT_OPEN));
     expect(HOSTED_RUN).toEqual(hostedRun(HOSTED_PILOT_OPEN));
-    expect(HOSTED_HOME).toEqual(hostedHome(HOSTED_PILOT_OPEN));
     expect(HOSTED_INSTALL).toEqual(hostedInstall(HOSTED_PILOT_OPEN));
     expect(HOSTED_FAQ).toBe(hostedFaq(HOSTED_PILOT_OPEN));
     expect(HOSTED_NO_DOOR).toEqual(hostedNoDoor(HOSTED_PILOT_OPEN));
@@ -450,18 +447,7 @@ describe("hosted first, once the pilot is open", () => {
     expect(hostedCard).not.toMatch(/check result/);
   });
 
-  it("the home page, /install, the FAQ, /search and how it works: hosted first while open, today's words while closed", () => {
-    const home = hostedHome(true);
-    expect(home?.title).toBe("Your own inbox");
-    expect(home?.lead.text).toBe("We host it for you at inbox.yourbusiness.com, free.");
-    expect(home?.lead.link.href).toBe(START_URL);
-    expect(read("src/components/CopyBlock.astro")).toContain(
-      '<a class="btn btn-secondary btn-sm" href={lead.link.href}>',
-    );
-    expect(home?.what).toMatch(/^Or give this to your AI/);
-    expect(hostedHome(false)).toBeNull();
-    expect(read("src/pages/index.astro")).toContain('title: "Install your own inbox",');
-
+  it("/install, the FAQ, /search and how it works: hosted first while open, today's words while closed", () => {
     const install = hostedInstall(true);
     expect(install?.title).toBe("Your own inbox");
     expect(install?.lede).toBe("We host it for you at inbox.yourbusiness.com, free.");
@@ -537,7 +523,6 @@ describe("hosted first, once the pilot is open", () => {
       hostedHero(true),
       hostedInboxPoints(true),
       hostedRun(true),
-      hostedHome(true),
       hostedInstall(true),
       hostedFaq(true),
       hostedOwnership(true),
@@ -583,7 +568,6 @@ describe("hosted first, once the pilot is open", () => {
         hostedHero(open),
         hostedInboxPoints(open),
         hostedRun(open),
-        hostedHome(open),
         hostedInstall(open),
         hostedFaq(open),
         hostedOwnership(open),

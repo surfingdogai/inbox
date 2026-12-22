@@ -22,6 +22,7 @@ export const de: Dict = {
     wholeSiteLine: "was ein Assistent bei Ihrem Unternehmen erledigen kann, und was fehlt.",
     getInbox: "Holen Sie sich Ihren Agenten-Posteingang",
     nav: {
+      "For your AI": "Für Ihre KI",
       "Check a business": "Unternehmen prüfen",
       "Add your website": "Website hinzufügen",
       Guides: "Ratgeber",
