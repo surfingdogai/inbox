@@ -60,6 +60,8 @@ const TRY = [
   <script is:inline>
     // Before anything is painted: a search shows its answers alone, never the page's own explanation over them.
     if (new URLSearchParams(location.search).get("q")) document.documentElement.dataset.searching = "";
+    // Someone coming back from a business: the browser puts them where they left, if the page is long enough by then.
+    if (performance.getEntriesByType("navigation")[0]?.type === "back_forward") document.documentElement.dataset.back = "";
   </script>
   <section class="wrap section is-head s-head" id="search" aria-labelledby="search-h">
     <h1 class="h-page" id="search-h">What do you need, and where?</h1>
@@ -70,7 +72,7 @@ const TRY = [
     <p class="s-add" data-rest>Your business? <a class="link" href={ADD_HREF}>{ADD_LABEL}</a></p>
 
     <div class="results" data-results aria-live="polite">
-      <p class="s-try">
+      <p class="s-try" data-rest>
         Try
         {
           TRY.map((t, i) => (
@@ -229,6 +231,14 @@ const TRY = [
   }
   :global(html[data-searching] [data-rest]) {
     display: none;
+  }
+  /* The answers' place is held from the start, so the footer waits below the screen and nothing jumps when they come. */
+  :global(html[data-searching]) .results {
+    min-height: calc(100svh - 240px);
+  }
+  /* Coming back, as long as a full page of answers, until they are here again (the script takes it off). */
+  :global(html[data-searching][data-back]) .results {
+    min-height: 3600px;
   }
   /* What it is on the left, what to do on the right; on a phone the button keeps its side. */
   :global(.r) {
@@ -679,5 +689,7 @@ const TRY = [
       host.replaceChildren(...out);
     }
   }
-  void search();
+  void search().finally(() => {
+    delete document.documentElement.dataset.back;
+  });
 </script>

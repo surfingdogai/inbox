@@ -108,6 +108,13 @@ const { id, value = "", size = "md", autofocus = false, placeholder = "What do y
     color: var(--ink-3);
     opacity: 1;
   }
+  /* On a phone narrower than 375 px the hint is set smaller, so it is read whole; what is typed keeps 16 px, under which
+     a phone zooms in on the box. */
+  @media (max-width: 374px) {
+    .ask-input::placeholder {
+      font-size: var(--fs-card);
+    }
+  }
   .ask-input::-webkit-search-cancel-button {
     display: none;
   }

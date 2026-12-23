@@ -389,9 +389,8 @@ kbd {
   line-height: var(--lh-heading);
   letter-spacing: -0.016em;
 }
-.h-section[id],
-p[id] {
-  /* Anchor jumps land below the sticky nav. */
+/* Anchor jumps land below the sticky nav, whatever carries the id: a heading, a paragraph, a row. */
+:where([id]) {
   scroll-margin-top: 88px;
 }
 /* One card heading for the whole site: every card, every step. */

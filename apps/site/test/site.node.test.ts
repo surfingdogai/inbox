@@ -402,6 +402,14 @@ describe("the home page and the three products", () => {
     // Marked before the first paint, so the page's own explanation never flashes over the answers.
     expect(search).toContain('document.documentElement.dataset.searching = "";');
     expect(search).toContain(":global(html[data-searching] [data-rest])");
+    // Nor do the examples; and the answers' place is held from the start, so the footer never jumps when they come.
+    expect(search).toContain('<p class="s-try" data-rest>');
+    expect(search).toMatch(/:global\(html\[data-searching\]\) \.results \{\s*min-height: calc\(100svh - \d+px\);/);
+    // Coming back from a business, that place is as long as a full page of answers until they are here, so the browser can
+    // put a person on the row they left; then it is let go.
+    expect(search).toContain('type === "back_forward") document.documentElement.dataset.back = "";');
+    expect(search).toContain(":global(html[data-searching][data-back]) .results");
+    expect(search).toContain("delete document.documentElement.dataset.back;");
     const nav = read("src/components/Nav.astro");
     const count = (name: string) =>
       (nav.match(new RegExp(`const ${name}: Link\\[\\] = \\[([\\s\\S]*?)\\n\\];`))?.[1] ?? "").match(/href:/g)
@@ -485,6 +493,13 @@ describe("the home page and the three products", () => {
     const box = read("src/components/AskBox.astro");
     expect(box).toMatch(/action="\/search" method="get"/);
     expect(box).toMatch(/method="post" action="\/check"/);
+    // On a phone narrower than 375 px the hint is smaller, so it is read whole; what is typed keeps 16 px.
+    expect(box).toMatch(/@media \(max-width: 374px\) \{\s*\.ask-input::placeholder \{\s*font-size:/);
+    expect(box).toMatch(/\.ask-input \{[^}]*font-size: 16px;/);
+  });
+
+  it("a link to a place on a page lands below the header, whatever carries the id", () => {
+    expect(read("src/styles/site.css")).toMatch(/:where\(\[id\]\) \{\s*scroll-margin-top: 88px;/);
   });
 
   it("a link with ?url= fills the box and starts the check", () => {
