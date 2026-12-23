@@ -27,10 +27,11 @@ const tiles = [
   { key: "receipts_acknowledged", label: "Receipts counter-signed", sub: "by the customer's agent" },
 ];
 
+// The MCP address takes a POST from an MCP client and answers a browser with an error, so it is no link.
 const doors = [
-  { label: "Manifest", path: "/.well-known/agent-inbox.json" },
-  { label: "OpenAPI", path: "/openapi.json" },
-  { label: "MCP", path: "/mcp" },
+  { label: "Manifest", path: "/.well-known/agent-inbox.json", opens: true },
+  { label: "OpenAPI", path: "/openapi.json", opens: true },
+  { label: "MCP", path: "/mcp", opens: false },
 ];
 
 const TYPE_LABELS: Record<string, { label: string; tint: string }> = {
@@ -156,9 +157,13 @@ try {
             <div>
               <dt>{d.label}</dt>
               <dd>
-                <a class="link" href={`${INSTANCE}${d.path}`} rel="noopener">
-                  {`${INSTANCE}${d.path}`}
-                </a>
+                {d.opens ? (
+                  <a class="link" href={`${INSTANCE}${d.path}`} rel="noopener">
+                    {`${INSTANCE}${d.path}`}
+                  </a>
+                ) : (
+                  `${INSTANCE}${d.path}`
+                )}
               </dd>
             </div>
           ))

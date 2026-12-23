@@ -10,7 +10,7 @@ Surfing Dog's MCP server is at **`https://surfingdog.ai/mcp`** (also `https://ne
 ## Tools
 
 - `search_businesses`, read-only: finds businesses by a few words, a place, a category, a language, opening hours and what their doors take.
-- `reach_business`, read-only: you name a business (its website, its name and town, or a link to its booking page), and it answers with the fastest way in: the business's own door for assistants, its booking system's door, its own booking or ordering page with the date, time and people filled in where the system allows it, or else its website. It says when it last saw each one, and whether the assistant can finish alone or a person must. It books nothing itself.
+- `reach_business`, read-only: you name a business (its website, its name and town, or a link to its booking page), and it answers with the fastest way in: the business's own door for assistants, its booking system's door, its own booking or ordering page with the date, time and people filled in where the system allows it, the page of its own website that takes bookings or orders, with what its form asks, or else its website. It says when it last saw each one, and whether the assistant can finish alone or a person must. It books nothing itself.
 - `get_business`, read-only: one business, with its doors, hours, address and track record.
 - `list_categories` and `list_attributes`, read-only: the categories and attributes a search takes.
 - `search_products` and `get_offers`, read-only: products businesses sell, and every business offering one of them, each with its price as we last checked it.
