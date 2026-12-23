@@ -129,6 +129,8 @@ export interface Topic {
   readonly of?: string;
   /** When it was written, if not with the first three (TOPICS_MODIFIED). */
   readonly modified?: string;
+  /** When its words last changed since, if they did. */
+  readonly changed?: string;
   /** The month it is true as of, as its words write it, when not the frame's (TOPIC_WORDS). */
   readonly month?: string;
   /**
@@ -1035,6 +1037,7 @@ export const TOPICS: readonly Topic[] = [
   {
     slug: "ai-product-search",
     modified: TOPICS_ADDED,
+    changed: "2026-12-23",
     title: "AI product search: how assistants find your products",
     heading: "AI product search: how ChatGPT, Gemini and AI agents find the products you sell",
     lede: "Where assistants read products as of October 2026, what each path needs from a shop, and an open product search any AI agent can use.",
@@ -1096,7 +1099,7 @@ export const TOPICS: readonly Topic[] = [
             text: "The same barcode is one product, and products are never matched by name. Listing is free, nothing paid moves an offer, and each takes its business's place in the directory's published order. A product shows only while its business is in the directory and its catalogue was confirmed in the last six hours, and never with a stock count.",
           },
           {
-            text: "It is new. Products get into it from a business's own agent inbox: Surfing Dog Inbox (ours, open source) imports the product feed your shop already publishes for Google, and lists those products there unless you switch it off. [Add your website](/add/) to be in the business search.",
+            text: "It is new, and waiting for its first shops: the server lists the two tools once there are products to find. They come from a business's own agent inbox: Surfing Dog Inbox (ours, open source) imports the product feed your shop already publishes for Google, and lists those products there unless you switch it off. [Add your website](/add/) to be in the business search.",
           },
         ],
       },
@@ -1116,7 +1119,7 @@ export const TOPICS: readonly Topic[] = [
       },
       {
         q: "Can an AI agent search products across many shops?",
-        a: "Yes, through a product search made for agents. Surfing Dog's search_products and get_offers, over MCP, find a product and every business offering it, by default in the directory's published order, which nobody can pay to change.",
+        a: "In a directory of products made for agents, yes, for the shops that are in it. Surfing Dog's is new: as shops list their products, search_products and get_offers, over MCP, find a product and every business offering it, by default in the directory's published order, which nobody can pay to change.",
       },
     ],
     related: [GUIDE.selling, GUIDE.sellChatgpt, GUIDE.commerce, GUIDE.shopify, GUIDE.ap2, GUIDE.onChatgpt],
@@ -1956,13 +1959,15 @@ export function topicAt(path: string): Topic | undefined {
 /** Whether a page names WooCommerce®, and so carries Automattic's notice. */
 export const namesWoo = (t: Topic): boolean => JSON.stringify(t).includes("WooCommerce");
 
+/** When a page's words last changed: its structured data says it, and the sitemap. */
+export const topicChanged = (t: Topic): string => t.changed ?? t.modified ?? TOPICS_MODIFIED;
+
 /** A topic page's structured data: the article, where it sits, and its questions in the page's words. */
 export function topicLd(t: Topic, site: string): readonly Record<string, unknown>[] {
   const lang = topicLang(t);
   const words = TOPIC_WORDS[lang];
   const url = new URL(topicHref(t.slug), site).toString();
   const hub = new URL(words.hub.href, site).toString();
-  const modified = t.modified ?? TOPICS_MODIFIED;
   return [
     {
       "@context": "https://schema.org",
@@ -1971,8 +1976,8 @@ export function topicLd(t: Topic, site: string): readonly Record<string, unknown
       description: t.description,
       abstract: t.answer,
       ...(lang === "en" ? {} : { inLanguage: lang }),
-      datePublished: modified,
-      dateModified: modified,
+      datePublished: t.modified ?? TOPICS_MODIFIED,
+      dateModified: topicChanged(t),
       author: { "@type": "Organization", name: "Surfing Dog", url: site },
       publisher: { "@id": `${site}#org` },
       isPartOf: { "@type": "CollectionPage", name: words.hub.label, url: hub },

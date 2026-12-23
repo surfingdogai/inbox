@@ -31,8 +31,10 @@ import {
 import { DOOR_SHARE_SHOWN, doorHistoryPublic } from "../lib/door-history";
 import { CARRY_PROMISE, HOSTED_KEEPS } from "../lib/gateway";
 import { HOSTED_PILOT_OPEN } from "../lib/hosted";
+import { longDate } from "../lib/i18n";
+import { PAGE_DATES } from "../lib/lastmod";
 
-const UPDATED = "23 December 2026";
+const UPDATED = longDate(PAGE_DATES["/privacy/"], "en");
 ---
 
 <Layout

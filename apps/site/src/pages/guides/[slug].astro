@@ -8,7 +8,7 @@ import GuideCheck from "../../components/GuideCheck.astro";
 import GuideList from "../../components/GuideList.astro";
 import GuideOptions from "../../components/GuideOptions.astro";
 import Layout from "../../layouts/Layout.astro";
-import { GUIDES, type Guide, guideBySlug, guideHref } from "../../lib/guides";
+import { GUIDES, GUIDES_MODIFIED, type Guide, guideBySlug, guideHref } from "../../lib/guides";
 import { WOO_NOTICE } from "../../lib/integrations";
 
 export async function getStaticPaths() {
@@ -29,8 +29,7 @@ const { Content } = await render(entry);
 const woo = JSON.stringify(guide.options).includes("WooCommerce");
 const site = Astro.site?.toString() ?? "https://surfingdog.ai/";
 const url = new URL(guideHref(guide.slug), site).toString();
-/** When the guides were last read against the check's rules. */
-const MODIFIED = "2026-10-11";
+const MODIFIED = GUIDES_MODIFIED;
 const ld = [
   {
     "@context": "https://schema.org",

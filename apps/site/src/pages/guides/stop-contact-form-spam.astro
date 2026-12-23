@@ -8,12 +8,13 @@ import GuideOptions from "../../components/GuideOptions.astro";
 import Layout from "../../layouts/Layout.astro";
 import { faqPage } from "../../lib/faq";
 import { guideHref } from "../../lib/guides";
+import { PAGE_DATES } from "../../lib/lastmod";
 import { SPAM_CHECKED, SPAM_GUIDE, SPAM_GUIDE_FAQS, SPAM_GUIDE_OPTIONS, SPAM_SOURCES } from "../../lib/spam";
 
 const site = Astro.site?.toString() ?? "https://surfingdog.ai/";
 const url = new URL(`/guides/${SPAM_GUIDE.slug}/`, site).toString();
 /** When this page was last read against its sources. */
-const MODIFIED = "2026-10-24";
+const MODIFIED = PAGE_DATES["/guides/stop-contact-form-spam/"];
 const ld = [
   {
     "@context": "https://schema.org",

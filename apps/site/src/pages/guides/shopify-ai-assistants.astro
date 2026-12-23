@@ -11,6 +11,7 @@ import Layout from "../../layouts/Layout.astro";
 import { faqPage } from "../../lib/faq";
 import { guideHref } from "../../lib/guides";
 import { HOSTED_LINE } from "../../lib/hosted";
+import { PAGE_DATES } from "../../lib/lastmod";
 import {
   SHOPIFY,
   SHOPIFY_AS_OF,
@@ -24,7 +25,7 @@ import {
 const site = Astro.site?.toString() ?? "https://surfingdog.ai/";
 const url = new URL(`/guides/${SHOPIFY.slug}/`, site).toString();
 /** When this page was last read against Shopify's pages and the check's rules. */
-const MODIFIED = "2026-10-27";
+const MODIFIED = PAGE_DATES["/guides/shopify-ai-assistants/"];
 const ld = [
   {
     "@context": "https://schema.org",

@@ -4,8 +4,10 @@
 import Layout from "../layouts/Layout.astro";
 import { COMPANY_LINE } from "../lib/company";
 import { HOSTED_PILOT_OPEN } from "../lib/hosted";
+import { longDate } from "../lib/i18n";
+import { PAGE_DATES } from "../lib/lastmod";
 
-const UPDATED = "27 October 2026";
+const UPDATED = longDate(PAGE_DATES["/terms/"], "en");
 ---
 
 <Layout

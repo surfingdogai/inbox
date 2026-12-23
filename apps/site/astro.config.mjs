@@ -11,8 +11,9 @@ import { headingIdsMarkdown } from "./src/lib/heading-ids.ts";
 import { HOSTED_LLMS, HOSTED_OWNERSHIP } from "./src/lib/hosted.ts";
 import { hostedPilotMarkdown } from "./src/lib/hosted-markdown.ts";
 import { alternates, pageAt } from "./src/lib/i18n.ts";
+import { lastmodOf } from "./src/lib/lastmod.ts";
 import { freeToolsLlms } from "./src/lib/local.ts";
-import { placesSitemap } from "./src/lib/places-sitemap.ts";
+import { networkSitemaps } from "./src/lib/network-sitemaps.ts";
 import { topicAlternates, topicAt } from "./src/lib/topics.ts";
 
 const GITHUB = "https://github.com/surfingdogai/inbox";
@@ -22,7 +23,8 @@ const GITHUB = "https://github.com/surfingdogai/inbox";
  * address. robots.txt names it, and the sitemap index lists it beside this site's pages; the result
  * pages past its first 40,000 run on in NETWORK_SITEMAP_PARTS, 50,000 a file (the network's
  * discovery.go, sitemapParts). Its lists by town and kind have one more, named only while the network
- * serves it (src/lib/places-sitemap.ts).
+ * serves it, and a short sitemap of the pages worth reading first goes beside them, /sitemap-main.xml
+ * (src/lib/network-sitemaps.ts).
  */
 const NETWORK_SITEMAP = "https://surfingdog.ai/sitemap-checks.xml";
 const NETWORK_SITEMAP_PARTS = [2, 3, 4].map((n) => `https://surfingdog.ai/sitemap-checks-${n}.xml`);
@@ -48,7 +50,8 @@ export default defineConfig({
     // Starlight adds this integration itself when it is missing; given here, it also lists the
     // network's sitemap in sitemap-index.xml. A translated page (src/lib/i18n.ts), and a topic guide
     // written in more than one language (src/lib/topics.ts), carries every version of itself,
-    // x-default included, as the same hreflang links its head has.
+    // x-default included, as the same hreflang links its head has; a page that says when its words last
+    // changed carries that date (src/lib/lastmod.ts).
     sitemap({
       customSitemaps: [NETWORK_SITEMAP, ...NETWORK_SITEMAP_PARTS],
       serialize(item) {
@@ -57,10 +60,12 @@ export default defineConfig({
         const topic = page ? undefined : topicAt(path);
         const alts = page ? alternates(page.id) : topic ? topicAlternates(topic) : [];
         if (alts.length) item.links = alts.map((a) => ({ url: a.href, lang: a.hreflang }));
+        const lastmod = lastmodOf(path);
+        if (lastmod) item.lastmod = lastmod;
         return item;
       },
     }),
-    placesSitemap(),
+    networkSitemaps(),
     starlight({
       title: "Surfing Dog Inbox",
       // The 404 page is src/pages/404.astro, outside the docs collection, so llms-full.txt and

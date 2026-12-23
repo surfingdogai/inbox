@@ -13,15 +13,15 @@ Surfing Dog's MCP server is at **`https://surfingdog.ai/mcp`** (also `https://ne
 - `reach_business`, read-only: you name a business (its website, its name and town, or a link to its booking page), and it answers with the fastest way in: the business's own door for assistants, its booking system's door, its own booking or ordering page with the date, time and people filled in where the system allows it, the page of its own website that takes bookings or orders, with what its form asks, or else its website. It says when it last saw each one, and whether the assistant can finish alone or a person must. It books nothing itself.
 - `get_business`, read-only: one business, with its doors, hours, address and track record.
 - `list_categories` and `list_attributes`, read-only: the categories and attributes a search takes.
-- `search_products` and `get_offers`, read-only: products businesses sell, and every business offering one of them, each with its price as we last checked it.
+- `search_products` and `get_offers`, read-only: products businesses sell, and every business offering one of them, each with its price as we last checked it. The server lists the two once a shop's products are there to find.
 - `check_business`: how far an AI agent can go with a website, and its agentic score. Idempotent, open world.
-- `ask_business`: sends a business your person's question, to its own inbox. Not destructive, idempotent, open world.
+- `ask_business`: sends a business your person's question, to its own inbox. Once the business has read it, it cannot be taken back, so the tool is marked destructive and your assistant asks you first. Idempotent, open world.
 - `request_quote`: asks a business for a price, in its own inbox. The same.
 - `request_booking`: a service's free times in the business's own time (nothing is sent), or a request for one of them, which the business confirms. The same.
 - `report_door`: records, privately for the business, how its door went when you used one.
 - `register_business` and `update_business`: for a business's own AI, to put it in the directory, correct it or take it out, with proof of its domain. `update_business` is destructive.
 - `start_inbox` and `check_dns`, read-only: for a business's own AI, the link where its owner sets up an inbox, and a check that agents can reach it.
-- `get_census`, read-only: monthly counts of what AI agents can do at the websites we checked.
+- `get_census`, read-only: monthly counts of what AI agents can do at the websites we checked. The server lists it once an edition is published.
 
 Every tool states `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint`, and `tools/list` gives its schemas. Those the protocol defines are [published](https://github.com/surfingdogai/inbox/tree/main/packages/spec/schemas) too (`mcp-*.json`).
 
