@@ -33,19 +33,6 @@ describe("carried requests, as the site says them", () => {
 
   it("are described as the server carries them: an email, never a phone, and only a record kept", () => {
     const docs = read("src/content/docs/docs/mcp.md");
-    for (const tool of [
-      "search_businesses",
-      "get_business",
-      "check_business",
-      "ask_business",
-      "request_quote",
-      "request_booking",
-      "report_door",
-      "register_business",
-      "update_business",
-    ]) {
-      expect(docs, tool).toContain(`\`${tool}\``);
-    }
     expect(docs).toContain("Never a phone number.");
     expect(docs).toContain("`consent: true`");
     expect(docs).toContain('carried_requests: {"accepted": true}');
@@ -65,6 +52,63 @@ describe("carried requests, as the site says them", () => {
     for (const page of ["src/pages/support.astro", "src/pages/privacy.astro"])
       expect(read(page), page).toContain("{HOSTED_KEEPS}");
     expect(HOSTED_KEEPS).toContain("hosted inbox is the business's own");
+  });
+});
+
+describe("the server's tools, as the site says them", () => {
+  /** Every tool the network's tools/list gives, in the docs' own list. */
+  const TOOLS = [
+    "search_businesses",
+    "reach_business",
+    "get_business",
+    "list_categories",
+    "list_attributes",
+    "search_products",
+    "get_offers",
+    "check_business",
+    "ask_business",
+    "request_quote",
+    "request_booking",
+    "report_door",
+    "register_business",
+    "update_business",
+    "start_inbox",
+    "check_dns",
+    "get_census",
+  ];
+
+  it("are all in the docs, each once, and no other", () => {
+    const docs = read("src/content/docs/docs/mcp.md");
+    const list = docs.slice(docs.indexOf("## Tools"), docs.indexOf("Every tool states"));
+    const named = [...list.matchAll(/^- (.+?)(?:, read-only)?:/gm)].flatMap((m) =>
+      [...(m[1] ?? "").matchAll(/`([a-z_]+)`/g)].map((t) => t[1]),
+    );
+    expect(named).toEqual(TOOLS);
+  });
+
+  it("have the way in to a business a person named, wherever the server is described", () => {
+    for (const page of [
+      "src/content/docs/docs/mcp.md",
+      "src/pages/about.astro",
+      "src/pages/faq.astro",
+      "src/lib/topics.ts",
+      "astro.config.mjs",
+    ]) {
+      expect(read(page), page).toContain("reach_business");
+    }
+    for (const page of ["src/pages/assistants/index.astro", "src/pages/assistants/[slug].astro"]) {
+      expect(read(page).replace(/\s+/g, " "), page).toMatch(/gives the fastest way to book or order( with you)?\./);
+    }
+    // What it does, and that it books nothing, in the docs and in llms.txt alike.
+    for (const page of ["src/content/docs/docs/mcp.md", "astro.config.mjs"]) {
+      const text = read(page);
+      expect(text, page).toContain("with the date, time and people filled in where the system allows it");
+      expect(text, page).toContain("whether the assistant can finish alone or a person must. It books nothing itself.");
+    }
+    // It reads a website nobody has read yet, as a check does: the privacy page says so.
+    expect(read("src/pages/privacy.astro").replace(/\s+/g, " ")).toContain(
+      "or ask <code>reach_business</code> for one we have not read yet, we keep the website's domain",
+    );
   });
 });
 

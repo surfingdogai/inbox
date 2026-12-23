@@ -32,7 +32,7 @@ import { DOOR_SHARE_SHOWN, doorHistoryPublic } from "../lib/door-history";
 import { CARRY_PROMISE, HOSTED_KEEPS } from "../lib/gateway";
 import { HOSTED_PILOT_OPEN } from "../lib/hosted";
 
-const UPDATED = "4 November 2026";
+const UPDATED = "23 December 2026";
 ---
 
 <Layout
@@ -250,8 +250,9 @@ const UPDATED = "4 November 2026";
         </li>
         <li>
           <b>Checks.</b> When you, or an AI for you, ask to check a website (at <code>/check</code> or with
-          <code>check_business</code>), we keep the website's domain, when and how the check was asked for (the page,
-          MCP or A2A), how many times, and what reading the site found. We do not keep who asked. The record of each
+          <code>check_business</code>), or ask <code>reach_business</code> for one we have not read yet, we keep the
+          website's domain, when and how the check was asked for (the page, MCP or A2A), how many times, and what
+          reading the site found. We do not keep who asked. The record of each
           new read of a site is deleted after 90 days. The result is public at <code>surfingdog.ai/b/&lt;domain&gt;</code>;
           a business can hide its own with <code>update_business</code>, with proof that the domain is its own, and can
           ask us to stop listing or reading its site at <a class="link" href="/bot">surfingdog.ai/bot</a>.

@@ -1004,7 +1004,7 @@ export const TOPICS: readonly Topic[] = [
         heading: "Directories assistants search",
         paras: [
           {
-            text: "A person can add a directory to their assistant as a connector, over MCP. Surfing Dog Search is one: an assistant asks it for a florist or a bike repair nearby, and gets businesses an AI can reach, each with its doors.",
+            text: "A person can add a directory to their assistant as a connector, over MCP. Surfing Dog Search is one: an assistant asks it for a florist or a bike repair nearby, and gets businesses an AI can reach, each with its doors. When a person names a business, it gives the fastest way to book or order there.",
           },
           {
             text: "[Add your website](/add/): listing is free, and nobody can pay for a place. The businesses listed are those an AI can already ask, book or buy from; checking your site shows what an assistant finds there today.",
@@ -1090,7 +1090,7 @@ export const TOPICS: readonly Topic[] = [
         heading: "An open product search for AI agents",
         paras: [
           {
-            text: "Surfing Dog Search has a product search agents call over MCP, at `https://surfingdog.ai/mcp`. `search_products` finds products by words, barcode, brand, place and price; `get_offers` lists every business offering one barcode, each with its price as last checked and its own door to order through. Services are in the business search, `search_businesses`, which matches what each business offers.",
+            text: "Surfing Dog Search has a product search agents call over MCP, at `https://surfingdog.ai/mcp`. `search_products` finds products by words, barcode, brand, place and price; `get_offers` lists every business offering one barcode, each with its price as last checked and its own door to order through. Services are in the business search, `search_businesses`, which matches what each business offers. For a shop you already have in mind, `reach_business` gives the fastest way to order there.",
           },
           {
             text: "The same barcode is one product, and products are never matched by name. Listing is free, nothing paid moves an offer, and each takes its business's place in the directory's published order. A product shows only while its business is in the directory and its catalogue was confirmed in the last six hours, and never with a stock count.",
@@ -1761,7 +1761,7 @@ export const TOPICS: readonly Topic[] = [
         heading: "Directorios donde buscan los asistentes",
         paras: [
           {
-            text: "Una persona puede añadir un directorio a su asistente como conector, por MCP. Surfing Dog Search es uno: un asistente le pide una floristería o un taller de bicicletas cerca y recibe negocios con los que una IA puede tratar, cada uno con sus puertas.",
+            text: "Una persona puede añadir un directorio a su asistente como conector, por MCP. Surfing Dog Search es uno: un asistente le pide una floristería o un taller de bicicletas cerca y recibe negocios con los que una IA puede tratar, cada uno con sus puertas. Si la persona nombra un negocio, da la forma más rápida de reservar o pedir allí.",
           },
           {
             text: "[Añade tu web](/add/): estar en el directorio es gratis y nadie puede pagar por un puesto. Aparecen los negocios con los que una IA ya puede preguntar, reservar o comprar; revisar tu web te muestra qué encuentra hoy un asistente en ella.",
@@ -1850,7 +1850,7 @@ export const TOPICS: readonly Topic[] = [
         heading: "Diretórios onde os assistentes buscam",
         paras: [
           {
-            text: "Uma pessoa pode adicionar um diretório ao assistente dela como conector, via MCP. O Surfing Dog Search é um deles: um assistente pede uma floricultura ou uma oficina de bicicletas por perto e recebe empresas com as quais uma IA consegue falar, cada uma com suas portas.",
+            text: "Uma pessoa pode adicionar um diretório ao assistente dela como conector, via MCP. O Surfing Dog Search é um deles: um assistente pede uma floricultura ou uma oficina de bicicletas por perto e recebe empresas com as quais uma IA consegue falar, cada uma com suas portas. Quando a pessoa diz o nome de uma empresa, ele mostra a forma mais rápida de reservar ou pedir lá.",
           },
           {
             text: "[Adicione seu site](/add/): estar no diretório é grátis e ninguém pode pagar por uma posição. Aparecem as empresas com as quais uma IA já pode perguntar, reservar ou comprar; verificar seu site mostra o que um assistente encontra nele hoje.",

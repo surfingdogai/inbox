@@ -199,7 +199,7 @@ describe("the note on what counts", () => {
       "Of these records, two totals are public, on this website and in the network's API: how many requests agents sent in the last seven days, and how many different callers came on the busiest day. They name no one and no search;",
     );
     expect(privacy).toContain('<a class="link" href="/agent-requests/">its own page</a>');
-    expect(privacy).toContain('const UPDATED = "4 November 2026";');
+    expect(privacy).toContain('const UPDATED = "23 December 2026";');
     const adr = flat(read("docs/adr/043-agent-calls.md"));
     for (const said of [
       "No page shows the record. Two totals of it are public (amendment of 4 November 2026, below).",
