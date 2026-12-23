@@ -1031,6 +1031,45 @@ describe("the home page and the three products", () => {
     expect(via("platform:booking-com")).toBe("on Booking.com");
   });
 
+  it("a page to book at is told by the parts of its path, never by letters in a business's name", () => {
+    const opens = (url: string) =>
+      resultView({ domain: "d.example", doors: [{ type: "platform:squire", status: "live", url, kinds: ["book"] }] })
+        ?.action;
+    for (const page of [
+      "https://www.vagaro.com/giftedhandsmassage",
+      "https://www.vagaro.com/designinghair",
+      "https://www.fresha.com/a/hair-design-institute-austin-abc",
+      "https://www.opentable.com/r/lake-review-inn",
+      "https://thegiftedbarber.glossgenius.com/",
+      "https://booking.example.com/salon?preview=1",
+      // Addresses that read as a sign-in's or a machine's, and are the software's own page to book or order at.
+      "https://login.meevo.com/Legendz/ob?locationId=123456",
+      "https://www.foodbooking.com/api/fb/1_k7_qz",
+      "https://www.restaurantlogin.com/api/fb/1_k7_qz",
+      "https://secure.guestcentric.net/api/bg/book.php?apikey=a1b2c3d4&products=true",
+      "https://ssl.haisha-yoyaku.jp/k1729384/login/serviceAppoint/index?SITE_CODE=hp",
+      "https://legendz.securecafe.com/onlineleasing/legendz/guestlogin.aspx",
+      // An accent in an older encoding.
+      "https://book.example/sal%E3o",
+    ])
+      expect(opens(page), page).toEqual({ kind: "book", label: "Book", href: page, via: "on Squire" });
+    for (const other of [
+      "https://book.gettimely.com/purchase?business=1&productType=GiftVoucher",
+      "https://clients.mindbodyonline.com/classic/ws?studioid=1&giftCardID=2",
+      "https://app.acuityscheduling.com/catalog.php?owner=1&category=GIFT+CARDS",
+      "https://app.acuityscheduling.com/catalog.php?owner=1&category=Gift%20Certificates",
+      "https://book.example/d/gift%20vouchers",
+      "https://resnexus.com/resnexus/reservations/giftshop/ABC",
+      "https://clienthub.getjobber.com/client_hubs/x/login/new",
+      "https://book.example/d/write-a-review",
+      "https://book.example/careers",
+      "https://hello.resy.com/api/mailings/1",
+      "https://d.example/mcp?x=1",
+      "https:///book",
+    ])
+      expect(opens(other)?.kind, other).toBe("visit");
+  });
+
   it("the trust page states the rules in force from /v1/ranking, and its fallback never names an old version", () => {
     expect(
       rulesLine({

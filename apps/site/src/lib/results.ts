@@ -171,11 +171,41 @@ export function awayWords(km: unknown, precision: string, country: string): stri
   return n < 1 ? `under 1 ${unit} away` : `${n} ${unit} away`;
 }
 
-/** An address that is a machine's, never a page a person can open. */
-const MACHINE = /\/_api\/mcp|\/api\/|\/\.well-known\/|\/mcp\/?(?:[?#]|$)/i;
+/** The path of an address that is a machine's, never a page a person can open. */
+const MACHINE = /\/_api\/mcp|\/api\/|\/\.well-known\/|\/mcp\/?$/i;
 
-/** A page of the booking software that books nothing: gift cards, reviews, a sign-in, jobs. */
-const NOT_FOR_IT = /gift|review|log-?in|sign-?in|career|\/jobs?\b/i;
+/** Paths that read as a machine's or a sign-in's, and are the software's own page to book or order at all the same. */
+const BOOKED_THERE = /^\/api\/(?:fb\/.|bg\/book\.php$)|\/login\/serviceAppoint(?:\/|$)/i;
+
+/**
+ * The path of a page of the booking software that books nothing: gifts, reviews, a sign-in, jobs. Each is a whole part
+ * of the path, never letters inside a business's name: a salon can be called Gifted Hands, and an inn Lake Review.
+ */
+const BOOKS_NOTHING =
+  /\/(?:gifts?|giftshop|(?:(?:write|leave|read|add|post|see)[-_](?:a[-_])?)?reviews?|(?:[a-z0-9]+[-_])*(?:log|sign)[-_]?in|careers?|jobs?)(?:\.[a-z]{3,4})?(?:\/|$)/i;
+
+/** A gift card on sale, wherever the address says so: its path, or what it asks for ("?category=GIFT+CARDS"). */
+const GIFT_CARDS = /gift(?:[-_+ ]|%20)*(?:cards?|certificates?|vouchers?)/i;
+
+/**
+ * Whether the address is a page a person can open to book or order at, by the network's own rules, so the button opens
+ * the very pages an assistant is given. The path is read with its escapes undone, one byte at a time: an accent in an
+ * older encoding is no fault in it.
+ */
+function personPage(address: string): boolean {
+  if (!/^https?:\/\/[^\s/]\S*$/i.test(address)) return false;
+  let u: URL;
+  try {
+    u = new URL(address);
+  } catch {
+    return false;
+  }
+  const path = u.pathname.replace(/%([0-9a-f]{2})/gi, (_, hex: string) =>
+    String.fromCharCode(Number.parseInt(hex, 16)),
+  );
+  if (GIFT_CARDS.test(path + u.search)) return false;
+  return BOOKED_THERE.test(path) || (!MACHINE.test(path) && !BOOKS_NOTHING.test(path));
+}
 
 /** Door types that answer an assistant by themselves, on the business's own site. */
 const DIRECT = new Set(["inbox", "agent_inbox", "mcp", "a2a", "openapi", "ucp", "acp"]);
@@ -185,8 +215,7 @@ function pageFor(doors: Record<string, unknown>[], kind: "book" | "order"): Resu
   for (const d of doors) {
     const type = str(d.type).toLowerCase();
     const url = str(d.url);
-    if (!type.startsWith("platform:") || !strs(d.kinds).includes(kind)) continue;
-    if (!/^https?:\/\/[^\s]+$/i.test(url) || MACHINE.test(url) || NOT_FOR_IT.test(url)) continue;
+    if (!type.startsWith("platform:") || !strs(d.kinds).includes(kind) || !personPage(url)) continue;
     const name = softwareName(type);
     return { kind, label: kind === "book" ? "Book" : "Order", href: url, via: name ? `on ${name}` : "" };
   }
