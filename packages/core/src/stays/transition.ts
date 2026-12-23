@@ -6,6 +6,7 @@ import type { Db } from "../db";
 import type { Item, Money, PayloadOf } from "../domain/types";
 import { ulid } from "../ids";
 import type { Transition } from "../machine/machine";
+import { stayChangeInput, stayQuoteInput } from "../machine/stay";
 import { feeAt } from "../policy/index";
 import { ariCovers } from "../property/ari";
 import type { Settings } from "../settings/schema";
@@ -1020,6 +1021,44 @@ async function composeQuote(
       { details: { reason: "owner_money", draft_for_owner: true } },
     );
   }
+  const { quote, asked } = await quoteAsItStands(ctx.db, setup, p, data, lang, now);
+  sentAsShown(ctx, quote);
+  for (const room of p.rooms) {
+    const plan =
+      setup.plans.find((x) => x.id === room.ratePlanId) ?? setup.plans.find((x) => x.id === quote.ratePlan.id);
+    if (plan) {
+      room.ratePlanId = plan.id;
+      room.ratePlanName = plan.name;
+    }
+  }
+  // Automation's quote binds the property on the guest's yes: only where the inbox cannot sell the nights
+  // twice. Anywhere else a person looks at the other channels first; the quote waits for them as a draft.
+  if (isAutomation(caller) && !(await instantSafe(ctx.db, setup, ctx.item.id, wantOf(p), now))) {
+    await draftForPerson(ctx, quote, "A person confirms the room on the other channels before this quote goes.");
+  }
+  p.quote = quote;
+  p.totalPrice = quote.total;
+  p.availability = {
+    source:
+      setup.property.mode === "allotment" ? "allotment" : setup.property.mode === "connected" ? "connected" : "owner",
+    checkedAt: new Date(now).toISOString(),
+  };
+  return !asked;
+}
+
+/**
+ * The quote an input makes for a stay now, with each room's type put on it, and whether it asks for what
+ * the rate plan wants. Throws when there is none: a room without a type, nights the rates do not price, a
+ * quote that does not hold together.
+ */
+async function quoteAsItStands(
+  db: Db,
+  setup: PropertySetup,
+  p: StayPayload & Mut,
+  data: Mut,
+  lang: StayLang,
+  now: number,
+): Promise<{ quote: StayQuote; asked: boolean }> {
   for (const r of (data.rooms ?? []) as { index: number; roomTypeId: string; ratePlanId?: string }[]) {
     const room = p.rooms[r.index];
     const type = setup.rooms.find((x) => x.id === r.roomTypeId && x.active);
@@ -1043,7 +1082,7 @@ async function composeQuote(
   let asked = true;
   // Nothing is asked for now that no payment platform can take: it is paid at the property, and the
   // owner hears why.
-  const collect = await payCollection(ctx.db);
+  const collect = await payCollection(db);
   if (data.quote !== undefined) {
     const own = { ...(data.quote as StayQuote), source: "person" as const };
     quote = collectableQuote(own, collect, lang);
@@ -1090,28 +1129,7 @@ async function composeQuote(
       details: { guard: "stay_quote_complete" },
     });
   }
-  sentAsShown(ctx, quote);
-  for (const room of p.rooms) {
-    const plan =
-      setup.plans.find((x) => x.id === room.ratePlanId) ?? setup.plans.find((x) => x.id === quote.ratePlan.id);
-    if (plan) {
-      room.ratePlanId = plan.id;
-      room.ratePlanName = plan.name;
-    }
-  }
-  // Automation's quote binds the property on the guest's yes: only where the inbox cannot sell the nights
-  // twice. Anywhere else a person looks at the other channels first; the quote waits for them as a draft.
-  if (isAutomation(caller) && !(await instantSafe(ctx.db, setup, ctx.item.id, wantOf(p), now))) {
-    await draftForPerson(ctx, quote, "A person confirms the room on the other channels before this quote goes.");
-  }
-  p.quote = quote;
-  p.totalPrice = quote.total;
-  p.availability = {
-    source:
-      setup.property.mode === "allotment" ? "allotment" : setup.property.mode === "connected" ? "connected" : "owner",
-    checkedAt: new Date(now).toISOString(),
-  };
-  return !asked;
+  return { quote, asked };
 }
 
 /** Every room sleeps its guests: adults, children, and children at all where they are welcome. */
@@ -1259,37 +1277,17 @@ async function planChange(ctx: PlanCtx, setup: PropertySetup, p: StayPayload & M
       checkGuestPlan(setup, r, `input.rooms.${i}`);
     });
   }
-  let quote = data.quote as StayQuote | undefined;
-  if (quote && isAutomation(caller)) {
+  if (data.quote && isAutomation(caller)) {
     throw new WriteError("not_allowed", "A change with prices of its own is the owner's to send.", {
       details: { reason: "owner_money", draft_for_owner: true },
     });
   }
-  if (quote && isCustomer(caller)) {
+  if (data.quote && isCustomer(caller)) {
     throw new WriteError("invalid_input", "the property prices a change", {
       fields: [{ path: "input.quote", problem: "invalid", message: "only the property sends a quote" }],
     });
   }
-  if (!quote && rooms.every((r) => r.roomTypeId)) {
-    const priced = quoteFromRates(setup, {
-      checkIn,
-      checkOut,
-      rooms: rooms.map((r) => ({
-        roomTypeId: r.roomTypeId as string,
-        ratePlanId: r.ratePlanId,
-        adults: r.adults,
-        childrenAges: r.childrenAges,
-        extras: r.extras,
-      })),
-      lang,
-      now,
-      source: p.quote?.source === "person" ? "rates" : (p.quote?.source ?? "rates"),
-      collect: await payCollection(ctx.db),
-    });
-    if (priced.ok) quote = priced.quote;
-  } else if (quote) {
-    quote = collectableQuote(quote, await payCollection(ctx.db), lang);
-  }
+  const quote = await changeQuote(ctx.db, setup, p, data, lang, now);
   // The property's own change says what it costs: the old total never goes with other nights.
   if (!quote && sideOf(caller) === "business") {
     throw new WriteError(
@@ -1298,15 +1296,7 @@ async function planChange(ctx: PlanCtx, setup: PropertySetup, p: StayPayload & M
       { fields: [{ path: "input.quote", problem: "missing", message: "the change's price" }] },
     );
   }
-  if (quote) {
-    const problems = quoteProblems(setup, { checkIn, checkOut }, quote, now);
-    if (problems.length > 0) {
-      throw new WriteError("invalid_input", `The new quote does not hold together: ${problems.join("; ")}.`, {
-        fields: problems.map((m) => ({ path: "input.quote", problem: "invalid" as const, message: m })),
-      });
-    }
-    sentAsShown(ctx, quote);
-  }
+  if (quote) sentAsShown(ctx, quote);
   // The property's own change, sent by automation, binds it on the guest's yes: only on nights the inbox
   // cannot sell twice.
   if (
@@ -1327,6 +1317,78 @@ async function planChange(ctx: PlanCtx, setup: PropertySetup, p: StayPayload & M
     ...(quote ? { quote } : {}),
     validThrough: isoIn(validThrough, setup.property.timezone),
   };
+}
+
+/** What a change would cost now: the quote given with it, else one from the rates, else none where they do not price it. */
+async function changeQuote(
+  db: Db,
+  setup: PropertySetup,
+  p: StayPayload,
+  data: Mut,
+  lang: StayLang,
+  now: number,
+): Promise<StayQuote | undefined> {
+  const checkIn = String(data.checkIn);
+  const checkOut = String(data.checkOut);
+  const rooms = (data.rooms as StayPayload["rooms"] | undefined) ?? p.rooms;
+  let quote = data.quote as StayQuote | undefined;
+  if (!quote && rooms.every((r) => r.roomTypeId)) {
+    const priced = quoteFromRates(setup, {
+      checkIn,
+      checkOut,
+      rooms: rooms.map((r) => ({
+        roomTypeId: r.roomTypeId as string,
+        ratePlanId: r.ratePlanId,
+        adults: r.adults,
+        childrenAges: r.childrenAges,
+        extras: r.extras,
+      })),
+      lang,
+      now,
+      source: p.quote?.source === "person" ? "rates" : (p.quote?.source ?? "rates"),
+      collect: await payCollection(db),
+    });
+    if (priced.ok) quote = priced.quote;
+  } else if (quote) {
+    quote = collectableQuote(quote, await payCollection(db), lang);
+  }
+  const problems = quote ? quoteProblems(setup, { checkIn, checkOut }, quote, now) : [];
+  if (problems.length > 0) {
+    throw new WriteError("invalid_input", `The new quote does not hold together: ${problems.join("; ")}.`, {
+      fields: problems.map((m) => ({ path: "input.quote", problem: "invalid" as const, message: m })),
+    });
+  }
+  return quote;
+}
+
+/**
+ * Whether a stay's draft would no longer go as its card shows it (ADR-018 §4): its quote, worked out now
+ * as `sentAsShown` will when it is sent, is another one, or there is none any more. The card then says so
+ * instead of offering to send it. False for a draft that carries no quote of its own.
+ */
+export async function draftQuoteChanged(
+  db: Db,
+  item: Item,
+  draft: { readonly event: string; readonly input: object; readonly terms: object },
+  now: number,
+): Promise<boolean> {
+  if (item.type !== "stay" || !(draft.event === "quote" || draft.event === "propose_change")) return false;
+  const p = structuredClone(item.payload) as StayPayload & Mut;
+  const setup = await readSetup(db, p.propertyId);
+  // Its input as the write will read it.
+  const input = (draft.event === "quote" ? stayQuoteInput : stayChangeInput).safeParse(draft.input);
+  if (!setup || !input.success) return true;
+  const lang = await guestLang(db, { partyId: item.partyId });
+  try {
+    const quote =
+      draft.event === "quote"
+        ? (await quoteAsItStands(db, setup, p, input.data, lang, now)).quote
+        : await changeQuote(db, setup, p, input.data, lang, now);
+    return !quote || !sameDraftQuote(draft.terms, quote);
+  } catch (error) {
+    if (error instanceof WriteError) return true;
+    throw error;
+  }
 }
 
 /** The open change on a stay, and whose it is, for the change guards. */

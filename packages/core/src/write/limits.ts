@@ -4,6 +4,7 @@ import { businessFacts } from "../customer/audience";
 import {
   businessTimeTerms,
   changeTerms,
+  choicesOf,
   type OfferLine,
   type OfferTerms,
   orderOfferTerms,
@@ -29,6 +30,7 @@ import {
   threadEntryStatement,
   webhookFanoutStatement,
 } from "./common";
+import { extrasOf } from "./lines";
 import { dearer, lastBusinessOffer } from "./offers";
 import {
   type LinePricing,
@@ -59,13 +61,16 @@ export async function pricingForItem(db: Db, item: Item, settings: Settings): Pr
 
 const DAY = 86_400_000;
 
-/** The customer's own price for each product, when their open offer is a price they suggested below ours. */
-function counteredPrices(rows: readonly OfferRow[]): { total: number | null; byProduct: Map<string, number> } {
+/** A product with what was chosen on it: its price is for both. */
+const dishKey = (productId: string, line: Parameters<typeof choicesOf>[0]) => `${productId} ${choicesOf(line)}`;
+
+/** The customer's own price for each product as they chose it, when their open offer is a price they suggested below ours. */
+function counteredPrices(rows: readonly OfferRow[]): { total: number | null; byDish: Map<string, number> } {
   const open = openOf(rows);
-  const byProduct = new Map<string, number>();
-  if (open?.by !== "customer") return { total: null, byProduct };
-  for (const l of open.terms.lines ?? []) if (l.productId) byProduct.set(l.productId, l.price.value);
-  return { total: open.terms.totalPrice?.value ?? null, byProduct };
+  const byDish = new Map<string, number>();
+  if (open?.by !== "customer") return { total: null, byDish };
+  for (const l of open.terms.lines ?? []) if (l.productId) byDish.set(dishKey(l.productId, l), l.price.value);
+  return { total: open.terms.totalPrice?.value ?? null, byDish };
 }
 
 /** The customer's price for a line, when it is below ours: a counter. */
@@ -197,6 +202,7 @@ export async function judgeOffer(o: {
             quantity: number;
             price: Money;
             listPrice?: Money;
+            options?: PayloadOf<"order">["orderedItem"][number]["options"];
           }[];
           totalPrice: Money;
           delivery?: { method: string; when?: string };
@@ -227,7 +233,12 @@ export async function judgeOffer(o: {
         // A change keeps what was agreed for a product without judging it again; a new price is judged.
         const kept =
           change &&
-          agreed.some((a) => (a.productId ?? a.sku) === (line.productId ?? line.sku) && sameMoney(a.price, line.price));
+          agreed.some(
+            (a) =>
+              (a.productId ?? a.sku) === (line.productId ?? line.sku) &&
+              choicesOf(a) === choicesOf(line) &&
+              sameMoney(a.price, line.price),
+          );
         if (kept) return;
         lines.push({
           price: line.price.value,
@@ -235,14 +246,15 @@ export async function judgeOffer(o: {
           list: cat.list.value,
           customer: cat.customer.value,
           floor: cat.floor,
-          countered: change ? null : below(countered.byProduct.get(cat.productId), cat.customer.value),
+          countered: change ? null : below(countered.byDish.get(dishKey(cat.productId, line)), cat.customer.value),
         });
       });
-      let total = 0;
+      const extras = extrasOf(item.payload);
+      let total = extras;
       for (const l of offered.orderedItem) total += l.price.value * l.quantity;
       if (Number.isSafeInteger(total)) offered.totalPrice = { value: total, currency: offered.totalPrice.currency };
       data.totalPrice = offered.totalPrice;
-      const personalised = orderPersonalised(offered.orderedItem, says);
+      const personalised = orderPersonalised(offered.orderedItem, says, extras);
       if (personalised) offered.personalised = personalised;
       else delete offered.personalised;
       const asked = item.payload.delivery?.when;
@@ -340,7 +352,8 @@ export async function judgeAccept(o: {
     p.orderedItem.forEach((line, i) => {
       const cat = priced[i];
       if (!cat) return;
-      if (ours.some((u) => u.productId === cat.productId && sameMoney(u.price, line.price))) return;
+      const same = (u: OfferLine) => u.productId === cat.productId && choicesOf(u) === choicesOf(line);
+      if (ours.some((u) => same(u) && sameMoney(u.price, line.price))) return;
       lines.push({
         price: line.price.value,
         quantity: line.quantity,

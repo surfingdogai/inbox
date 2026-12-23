@@ -741,6 +741,7 @@ describe("a change to an accepted order", () => {
     const mail = (await customerMail(s.db, o.id)).find((m) => m.template === "order.change.propose");
     expect(mail?.subject).toBe("Uma alteração à sua encomenda 3 × Chain");
     expect(mail?.bodyText).toMatch(/Queremos alterar a sua encomenda "3 × Chain" como se segue/);
+    expect(mail?.bodyText).toMatch(/^Entrega: domingo, 27 de setembro de 2026/m);
     expect(mail?.bodyText).toMatch(/Aceitar a alteração: https:\/\/inbox\.example\/c\//);
     expect(mail?.bodyText).toMatch(/Manter como está: https:\/\/inbox\.example\/c\//);
     expect(mail?.bodyText).not.toMatch(/\boffer\b|network|rede/i);

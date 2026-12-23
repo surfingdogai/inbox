@@ -102,6 +102,32 @@ const METHOD: Record<KitchenLang, Record<Method, string>> = {
   ja: { pickup: "お持ち帰り", delivery: "配達", dine_in: "店内でのお食事" },
 };
 
+const FEE: Record<KitchenLang, string> = {
+  en: "Delivery",
+  es: "Entrega",
+  fr: "Livraison",
+  de: "Lieferung",
+  it: "Consegna",
+  pt: "Entrega",
+  ja: "配達料",
+};
+
+/** What a tip is called. */
+export const TIP: Record<KitchenLang, string> = {
+  en: "Tip",
+  es: "Propina",
+  fr: "Pourboire",
+  de: "Trinkgeld",
+  it: "Mancia",
+  pt: "Gorjeta",
+  ja: "チップ",
+};
+
+/** What a delivery fee is called, with the zone it is for when it has a name. */
+export function feeLabel(lang: KitchenLang, zone: string): string {
+  return `${FEE[lang]}${zone ? (lang === "ja" ? `（${zone}）` : ` (${zone})`) : ""}`;
+}
+
 /** The words of one business in one language. */
 export function kitchenWords(tag: string | null | undefined, business: string): Words {
   const lang = kitchenLang(tag);
@@ -133,8 +159,8 @@ export function kitchenWords(tag: string | null | undefined, business: string): 
         noDeliveryThere: `${b} no entrega en esa dirección: elige recogida, o otra dirección.`,
         belowMinimum: (z, min) => `El pedido mínimo para entrega en ${z} es ${money(min)}.`,
         fulfilLine: (x, at, z) => `${METHOD[lang][x]}${at !== null ? `: ${dayAndClock(at, z, lang)}` : ""}`,
-        feeLine: (z, f) => `Entrega${z ? ` (${z})` : ""}: ${f}`,
-        tipLine: (t) => `Propina: ${t}`,
+        feeLine: (z, f) => `${feeLabel(lang, z)}: ${f}`,
+        tipLine: (t) => `${TIP[lang]}: ${t}`,
         slotsOpen: (n, f, z) => `${n} franjas libres; la primera, ${dayAndClock(f, z, lang)}.`,
         closedThatDay: `${b} no acepta pedidos ese día.`,
         noDelivery: `${b} no hace entregas.`,
@@ -168,8 +194,8 @@ export function kitchenWords(tag: string | null | undefined, business: string): 
         noDeliveryThere: `${b} ne livre pas à cette adresse : choisissez à emporter, ou une autre adresse.`,
         belowMinimum: (z, min) => `La commande minimum pour une livraison en ${z} est de ${money(min)}.`,
         fulfilLine: (x, at, z) => `${METHOD[lang][x]}${at !== null ? ` : ${dayAndClock(at, z, lang)}` : ""}`,
-        feeLine: (z, f) => `Livraison${z ? ` (${z})` : ""} : ${f}`,
-        tipLine: (t) => `Pourboire : ${t}`,
+        feeLine: (z, f) => `${feeLabel(lang, z)} : ${f}`,
+        tipLine: (t) => `${TIP[lang]} : ${t}`,
         slotsOpen: (n, f, z) => `${n} créneaux libres ; le premier, ${dayAndClock(f, z, lang)}.`,
         closedThatDay: `${b} ne prend pas de commandes ce jour-là.`,
         noDelivery: `${b} ne livre pas.`,
@@ -203,8 +229,8 @@ export function kitchenWords(tag: string | null | undefined, business: string): 
         noDeliveryThere: `${b} liefert nicht an diese Adresse: wähle Abholung oder eine andere Adresse.`,
         belowMinimum: (z, min) => `Der Mindestbestellwert für eine Lieferung nach ${z} ist ${money(min)}.`,
         fulfilLine: (x, at, z) => `${METHOD[lang][x]}${at !== null ? `: ${dayAndClock(at, z, lang)}` : ""}`,
-        feeLine: (z, f) => `Lieferung${z ? ` (${z})` : ""}: ${f}`,
-        tipLine: (t) => `Trinkgeld: ${t}`,
+        feeLine: (z, f) => `${feeLabel(lang, z)}: ${f}`,
+        tipLine: (t) => `${TIP[lang]}: ${t}`,
         slotsOpen: (n, f, z) => `${n} freie Zeitfenster; das erste ${dayAndClock(f, z, lang)}.`,
         closedThatDay: `${b} nimmt an diesem Tag keine Bestellungen an.`,
         noDelivery: `${b} liefert nicht.`,
@@ -236,8 +262,8 @@ export function kitchenWords(tag: string | null | undefined, business: string): 
         noDeliveryThere: `${b} non consegna a quell'indirizzo: scegli il ritiro, o un altro indirizzo.`,
         belowMinimum: (z, min) => `L'ordine minimo per la consegna in ${z} è ${money(min)}.`,
         fulfilLine: (x, at, z) => `${METHOD[lang][x]}${at !== null ? `: ${dayAndClock(at, z, lang)}` : ""}`,
-        feeLine: (z, f) => `Consegna${z ? ` (${z})` : ""}: ${f}`,
-        tipLine: (t) => `Mancia: ${t}`,
+        feeLine: (z, f) => `${feeLabel(lang, z)}: ${f}`,
+        tipLine: (t) => `${TIP[lang]}: ${t}`,
         slotsOpen: (n, f, z) => `${n} fasce libere; la prima, ${dayAndClock(f, z, lang)}.`,
         closedThatDay: `${b} non prende ordini quel giorno.`,
         noDelivery: `${b} non fa consegne.`,
@@ -269,8 +295,8 @@ export function kitchenWords(tag: string | null | undefined, business: string): 
         noDeliveryThere: `${b} não entrega nessa morada: escolhe levantamento, ou outra morada.`,
         belowMinimum: (z, min) => `O pedido mínimo para entrega em ${z} é ${money(min)}.`,
         fulfilLine: (x, at, z) => `${METHOD[lang][x]}${at !== null ? `: ${dayAndClock(at, z, lang)}` : ""}`,
-        feeLine: (z, f) => `Entrega${z ? ` (${z})` : ""}: ${f}`,
-        tipLine: (t) => `Gorjeta: ${t}`,
+        feeLine: (z, f) => `${feeLabel(lang, z)}: ${f}`,
+        tipLine: (t) => `${TIP[lang]}: ${t}`,
         slotsOpen: (n, f, z) => `${n} horários livres; o primeiro, ${dayAndClock(f, z, lang)}.`,
         closedThatDay: `${b} não aceita pedidos nesse dia.`,
         noDelivery: `${b} não faz entregas.`,
@@ -305,8 +331,8 @@ export function kitchenWords(tag: string | null | undefined, business: string): 
         noDeliveryThere: `${j}はその住所には配達していません。お持ち帰りか、別の住所を選んでください。`,
         belowMinimum: (z, min) => `${z}への配達の最低注文金額は${money(min)}です。`,
         fulfilLine: (x, at, z) => `${METHOD[lang][x]}${at !== null ? `：${dayAndClock(at, z, lang)}` : ""}`,
-        feeLine: (z, f) => `配達料${z ? `（${z}）` : ""}：${f}`,
-        tipLine: (t) => `チップ：${t}`,
+        feeLine: (z, f) => `${feeLabel(lang, z)}：${f}`,
+        tipLine: (t) => `${TIP[lang]}：${t}`,
         slotsOpen: (n, f, z) => `空いている時間枠は${n}件、最初は${dayAndClock(f, z, lang)}です。`,
         closedThatDay: `${j}はその日はご注文を受け付けていません。`,
         noDelivery: `${j}は配達を行っていません。`,
@@ -338,8 +364,8 @@ export function kitchenWords(tag: string | null | undefined, business: string): 
         noDeliveryThere: `${b} does not deliver to that address: choose collection, or another address.`,
         belowMinimum: (z, min) => `The smallest order for delivery to ${z} is ${money(min)}.`,
         fulfilLine: (x, at, z) => `${cap(METHOD[lang][x])}${at !== null ? `: ${dayAndClock(at, z, lang)}` : ""}`,
-        feeLine: (z, f) => `Delivery${z ? ` (${z})` : ""}: ${f}`,
-        tipLine: (t) => `Tip: ${t}`,
+        feeLine: (z, f) => `${feeLabel(lang, z)}: ${f}`,
+        tipLine: (t) => `${TIP[lang]}: ${t}`,
         slotsOpen: (n, f, z) => `${n} free slot${n === 1 ? "" : "s"}; the first ${dayAndClock(f, z, lang)}.`,
         closedThatDay: `${b} does not take orders that day.`,
         noDelivery: `${b} does not deliver.`,

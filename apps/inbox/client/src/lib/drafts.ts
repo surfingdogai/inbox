@@ -1,5 +1,5 @@
 import { formatDateTime, formatMoney, formatWhen } from "./format";
-import type { ItemDetail } from "./types";
+import type { Item, ItemDetail } from "./types";
 
 /**
  * A draft's words (ADR-018 §4): what automation would have offered outside the owner's limits, and
@@ -34,6 +34,13 @@ export function notSentWords(breaches: readonly string[]): string {
   return breaches.length ? `Not sent: it is ${breachWords(breaches)}.` : "Not sent yet.";
 }
 
+/** Why a draft can no longer go as it is. An inbox from before the reason said only that it moved. */
+export function staleWords(draft: Pick<DraftView, "stale_reason">): string {
+  return draft.stale_reason === "quote_changed"
+    ? "Its quote would come out different now, so it can't go as it is."
+    : "The request has moved since, so it can't go as it is.";
+}
+
 /** A stay's line, as its quote holds it (stays/price.ts): its words, its amount, and who collects it. */
 interface StayLine {
   readonly label: string;
@@ -46,7 +53,13 @@ interface ItemLine {
   readonly name?: string;
   readonly quantity?: number;
   readonly price?: { readonly value: number; readonly currency: string };
-  readonly options?: readonly { readonly name?: string; readonly choiceId?: string; readonly portion?: string }[];
+  readonly options?:
+    | readonly {
+        readonly name?: string | undefined;
+        readonly choiceId?: string | undefined;
+        readonly portion?: string | undefined;
+      }[]
+    | undefined;
 }
 
 /** A stay's payment schedule, as its quote holds it: now, by a date, or at the property. */
@@ -130,6 +143,37 @@ function scheduleOf(t: DraftView["terms"]): ScheduleEntry[] {
   );
 }
 
+/** What was chosen on a line, as the customer reads it: "Large, ½ Ham". */
+function choiceWords(l: Pick<ItemLine, "options">): string {
+  return (l.options ?? [])
+    .map((c) => `${c.portion === "left" || c.portion === "right" ? "½ " : ""}${c.name ?? c.choiceId ?? ""}`.trim())
+    .filter(Boolean)
+    .join(", ");
+}
+
+/** What the customer said of a line beyond how many: its choices, its note to the kitchen. "Large “no onions”". */
+export function saidWords(l: Pick<ItemLine, "options"> & { readonly note?: string | undefined }): string {
+  return [choiceWords(l), l.note?.trim() ? `“${l.note.trim()}”` : ""].filter(Boolean).join(" ");
+}
+
+/**
+ * What an order's total holds beyond its lines (ADR-040): the delivery fee and the customer's tip, which a
+ * change of its lines keeps. Their amount, and their words: "€3.00 delivery and a €2.00 tip".
+ */
+export function orderExtras(item: Item): { readonly value: number; readonly words: string } {
+  if (item.type !== "order") return { value: 0, words: "" };
+  const { fulfil, tip, totalPrice } = item.payload;
+  const own = (m: Amount | undefined) => (m && m.currency === totalPrice.currency && m.value > 0 ? m : undefined);
+  const fee = own(fulfil?.fee);
+  const given = own(tip?.amount);
+  return {
+    value: (fee?.value ?? 0) + (given?.value ?? 0),
+    words: [fee ? `${formatMoney(fee)} delivery` : "", given ? `a ${formatMoney(given)} tip` : ""]
+      .filter(Boolean)
+      .join(" and "),
+  };
+}
+
 /**
  * One line as the customer reads it, with its amount: "2 × Bread — €4.00", "1 × Cake (Chocolate) —
  * €10.00" (as the customer's own summary words it, `orderLinesText`), "Double room, 3 nights —
@@ -143,25 +187,25 @@ function lineWords(l: unknown, currency: string | undefined): string {
   }
   const o = (l ?? {}) as ItemLine;
   const quantity = o.quantity ?? 1;
-  const chosen = (o.options ?? [])
-    .map((c) => `${c.portion === "left" || c.portion === "right" ? "½ " : ""}${c.name ?? c.choiceId ?? ""}`.trim())
-    .filter(Boolean)
-    .join(", ");
+  const chosen = choiceWords(o);
   const amount = o.price ? ` — ${formatMoney({ value: o.price.value * quantity, currency: o.price.currency })}` : "";
   return `${quantity} × ${(o.name ?? "").trim()}${chosen ? ` (${chosen})` : ""}${amount}`;
 }
 
 /**
  * What the customer would be offered, in one line: the time, each line with its amount, the total. A
- * draft the owner can send in one tap says every price the customer would read.
+ * draft the owner can send in one tap says every price the customer would read: `extras`, what the
+ * total holds beyond the lines (`orderExtras`).
  */
-export function termsLine(t: DraftView["terms"], tz: string | undefined): string {
+export function termsLine(t: DraftView["terms"], tz: string | undefined, extras = ""): string {
   const parts: string[] = [];
   if (t.startTime) parts.push(formatWhen(t.startTime, t.endTime, tz));
   const lines = (t.lines ?? []) as readonly unknown[];
   const currency = t.totalPrice?.currency ?? scheduleOf(t)[0]?.amount.currency;
   if (lines.length) parts.push(lines.map((l) => lineWords(l, currency)).join("; "));
-  if (t.totalPrice) parts.push(`${formatMoney(t.totalPrice)}${lines.length ? " in all" : ""}`);
+  if (t.totalPrice) {
+    parts.push(`${formatMoney(t.totalPrice)}${lines.length ? ` in all${extras ? `, with ${extras}` : ""}` : ""}`);
+  }
   return parts.join(" · ");
 }
 

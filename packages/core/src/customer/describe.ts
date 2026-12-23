@@ -1,4 +1,6 @@
-import type { Item, ItemType, Money, Personalised } from "../domain/types";
+import type { Item, ItemType, Money, PayloadOf, Personalised } from "../domain/types";
+import { extraWords } from "../kitchen/order";
+import { kitchenWords } from "../kitchen/words";
 import { tradeQuoteWords } from "../trades/quote";
 import { cap, copyFor, phraseOf, vars } from "./copy";
 import { dateText, moneyIn, oneLine, shortRef, whenText } from "./format";
@@ -255,7 +257,7 @@ function changeOrderSentence(item: Extract<Item, { type: "order" }>, a: Audience
       what: whatOf(item, a.lang),
       ref: shortRef(item.id),
       total: moneyIn(change.totalPrice, a.lang),
-      summary: orderLinesText(change.orderedItem, a.lang),
+      summary: linesAndExtras(change.orderedItem, item.payload, a.lang),
       deadline: answerBy(item, a),
     }),
   );
@@ -293,7 +295,7 @@ function proposedOrderSentence(item: Extract<Item, { type: "order" }>, a: Audien
       what: whatOf(item, a.lang),
       ref: shortRef(item.id),
       total: moneyIn(p.totalPrice, a.lang),
-      summary: orderLinesText(p.orderedItem, a.lang),
+      summary: linesAndExtras(p.orderedItem, item.payload, a.lang),
       deadline: until ? whenText(until, a.timezone, a.lang) : "",
     }),
   );
@@ -302,31 +304,52 @@ function proposedOrderSentence(item: Extract<Item, { type: "order" }>, a: Audien
   return notice ? `${sentence} ${notice}` : sentence;
 }
 
+interface WordedLine {
+  readonly name: string;
+  readonly quantity: number;
+  /** A menu item's choices (ADR-040), named as the business's menu names them. */
+  readonly options?:
+    | readonly {
+        readonly name?: string | undefined;
+        readonly choiceId: string;
+        readonly portion?: string | undefined;
+      }[]
+    | undefined;
+  readonly note?: string | undefined;
+}
+
+/** How many of what, with the choices made on it: "2 × Pizza (Large, ½ Ham)". */
+function chosenWords(l: WordedLine): string {
+  const chosen = (l.options ?? [])
+    .map((o) => `${o.portion === "left" || o.portion === "right" ? "½ " : ""}${oneLine(o.name ?? o.choiceId)}`)
+    .join(", ");
+  return `${l.quantity} × ${oneLine(l.name)}${chosen ? ` (${chosen})` : ""}`;
+}
+
+/** A line as an email or a page lists it: with its choices and its note to the kitchen, "2 × Pizza (Large) “no onions”". */
+export function lineWords(l: WordedLine): string {
+  return `${chosenWords(l)}${l.note ? ` “${oneLine(l.note).slice(0, 200)}”` : ""}`;
+}
+
 /** An order's lines in one run of text: "2 × Bread — €4.00; 1 × Cake — €10.00". */
 export function orderLinesText(
-  lines: readonly {
-    readonly name: string;
-    readonly quantity: number;
-    readonly price: { value: number; currency: string };
-    /** A menu item's choices (ADR-040), named as the business's menu names them. */
-    readonly options?:
-      | readonly {
-          readonly name?: string | undefined;
-          readonly choiceId: string;
-          readonly portion?: string | undefined;
-        }[]
-      | undefined;
-  }[],
+  lines: readonly (WordedLine & { readonly price: { value: number; currency: string } })[],
   lang: CustomerLang,
 ): string {
   return lines
-    .map((l) => {
-      const chosen = (l.options ?? [])
-        .map((o) => `${o.portion === "left" || o.portion === "right" ? "½ " : ""}${oneLine(o.name ?? o.choiceId)}`)
-        .join(", ");
-      return `${l.quantity} × ${oneLine(l.name)}${chosen ? ` (${chosen})` : ""} — ${moneyIn({ value: l.price.value * l.quantity, currency: l.price.currency }, lang)}`;
-    })
+    .map(
+      (l) => `${chosenWords(l)} — ${moneyIn({ value: l.price.value * l.quantity, currency: l.price.currency }, lang)}`,
+    )
     .join("; ");
+}
+
+/** The lines as a change would have them, then the delivery fee and the tip that stay: what its total adds up to. */
+function linesAndExtras(
+  lines: Parameters<typeof orderLinesText>[0],
+  payload: PayloadOf<"order">,
+  lang: CustomerLang,
+): string {
+  return [orderLinesText(lines, lang), ...extraWords(payload, kitchenWords(lang, ""), lang)].join("; ");
 }
 
 function quotedSentence(item: Extract<Item, { type: "quote_request" }>, a: Audience): string {

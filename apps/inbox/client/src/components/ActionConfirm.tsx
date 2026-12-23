@@ -4,9 +4,12 @@ import { type FormEvent, useRef, useState } from "react";
 import {
   actionNote,
   type ButtonTone,
+  changedLines,
   inputKindFor,
   isoToLocal,
+  type LineDraft,
   lateCloseNote,
+  lineDrafts,
   localToIso,
   moneyMajor,
   networkNote,
@@ -14,6 +17,7 @@ import {
   sumLines,
 } from "../lib/actions";
 import type { ApiProblem } from "../lib/api";
+import { orderExtras } from "../lib/drafts";
 import { formatDateTime, formatMoney } from "../lib/format";
 import { useSettings } from "../lib/queries";
 import type { Item, Money, Transition } from "../lib/types";
@@ -76,18 +80,7 @@ export function ActionConfirm({
   const [validThrough, setValidThrough] = useState("");
   // Changes to an order start from the order as it stands: its lines, their products, its delivery.
   const order = item.type === "order" ? (item.payload.proposed ?? item.payload) : undefined;
-  const [lines, setLines] = useState<LineDraft[]>(() =>
-    kind === "order_propose" && order
-      ? order.orderedItem.map((l, i) => ({
-          id: 1_000 + i,
-          name: l.name,
-          quantity: String(l.quantity),
-          price: moneyMajor(l.price),
-          ...(l.productId ? { productId: l.productId } : {}),
-          ...(l.sku ? { sku: l.sku } : {}),
-        }))
-      : [],
-  );
+  const [lines, setLines] = useState<LineDraft[]>(() => (kind === "order_propose" ? lineDrafts(item) : []));
   const [deliveryWhen, setDeliveryWhen] = useState(isoToLocal(order?.delivery?.when));
   const [notes, setNotes] = useState("");
   const [creates, setCreates] = useState<"order" | "booking">("order");
@@ -153,22 +146,8 @@ export function ActionConfirm({
         };
       }
       case "order_propose": {
-        const parsed: Record<string, unknown>[] = [];
-        for (const l of lines.filter((x) => x.name.trim())) {
-          const quantity = Number(l.quantity);
-          const linePrice = parseMoney(l.price, currency);
-          if (!Number.isInteger(quantity) || quantity < 1 || !linePrice) {
-            return { ok: false, problem: `Line “${l.name}” needs a whole quantity and a price.` };
-          }
-          parsed.push({
-            ...(l.productId ? { productId: l.productId } : {}),
-            ...(l.sku ? { sku: l.sku } : {}),
-            name: l.name.trim(),
-            quantity,
-            price: linePrice,
-          });
-        }
-        if (parsed.length === 0) return { ok: false, problem: "Keep at least one line; to say no, decline instead." };
+        const changed = changedLines(lines, currency);
+        if (!changed.ok) return changed;
         const when = deliveryWhen ? localToIso(deliveryWhen) : undefined;
         if (deliveryWhen && !when) return { ok: false, problem: "The delivery date must be a date and time." };
         const valid = validThrough ? localToIso(validThrough) : undefined;
@@ -176,7 +155,7 @@ export function ActionConfirm({
         return {
           ok: true,
           input: {
-            orderedItem: parsed,
+            orderedItem: changed.lines,
             ...(when ? { delivery: { method: order?.delivery?.method ?? "delivery", when } } : {}),
             ...(valid ? { validThrough: valid } : {}),
             ...(note.trim() ? { note: note.trim() } : {}),
@@ -261,6 +240,7 @@ export function ActionConfirm({
     }),
     currency,
   );
+  const extras = orderExtras(item);
   const problem = local ?? error?.detail ?? null;
   const consequence = networkNote(transition.event, item);
   const late = lateCloseNote(
@@ -509,7 +489,7 @@ export function ActionConfirm({
               <div className="line" key={l.id}>
                 <div>
                   <label className="label" htmlFor={`line-name-${l.id}`}>
-                    Line
+                    Line {l.said && <span className="opt">· {l.said}</span>}
                   </label>
                   <input
                     id={`line-name-${l.id}`}
@@ -568,7 +548,12 @@ export function ActionConfirm({
                   Lines add up to {formatMoney(linesTotal)} · use it
                 </button>
               )}
-              {kind === "order_propose" && <span className="hint">Total {formatMoney(linesTotal)}</span>}
+              {kind === "order_propose" && (
+                <span className="hint">
+                  Total {formatMoney({ ...linesTotal, value: linesTotal.value + extras.value })}
+                  {extras.words && `, with ${extras.words}`}
+                </span>
+              )}
             </div>
           </div>
           {kind === "order_propose" && (
@@ -801,14 +786,4 @@ export function ActionConfirm({
       </div>
     </form>
   );
-}
-
-interface LineDraft {
-  readonly id: number;
-  readonly name: string;
-  readonly quantity: string;
-  readonly price: string;
-  /** The catalogue product the line is, when it is one: kept as the line changes. */
-  readonly productId?: string;
-  readonly sku?: string;
 }

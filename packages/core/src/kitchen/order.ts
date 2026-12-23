@@ -9,11 +9,11 @@ import type { MenuFields } from "../menu/schema";
 import { addDays, dateIn } from "../util/zoned";
 import type { FieldProblem } from "../write/errors";
 import { WriteError } from "../write/errors";
-import { claimStatements } from "../write/slots";
+import { claimFreeStatement, claimStatements, releaseStatement } from "../write/slots";
 import { type KitchenContext, kitchenContext, type MenuProduct, productsById, productsBySku } from "./context";
 import { methodsOf, pausedUntil } from "./settings";
 import { capKey, dayBucket, daySlots, freePlaces, orderSlotKey, slotAt, takenPlaces, weekdayOf } from "./slots";
-import { kitchenMoney, kitchenWords, type Words } from "./words";
+import { feeLabel, kitchenLang, kitchenMoney, kitchenWords, TIP, type Words } from "./words";
 
 /**
  * An order for a time, as the kitchen takes it (ADR-040). Before the customer confirms anything the
@@ -245,6 +245,16 @@ export interface KitchenAdds {
   readonly flags: Partial<ItemFlags>;
 }
 
+/** The units an order has of each product with a daily cap, summed over its lines. */
+function cappedUnits(payload: OrderLike, products: ReadonlyMap<string, MenuProduct>): Map<string, number> {
+  const units = new Map<string, number>();
+  for (const l of payload.orderedItem ?? []) {
+    const p = productOf(l, products);
+    if (p?.menu?.dailyCap) units.set(p.id, (units.get(p.id) ?? 0) + l.quantity);
+  }
+  return units;
+}
+
 /** The places an order can take now: its slot and each capped item's places for its day, where there is room. */
 async function placesNow(
   db: Db,
@@ -268,12 +278,7 @@ async function placesNow(
     if (place) claims.push({ resourceKey: key, claims: place.map((ord) => [start, ord] as [number, number]) });
     else slotFull = true;
   }
-  // The daily caps, summed per product over the order's lines.
-  const units = new Map<string, number>();
-  for (const l of payload.orderedItem ?? []) {
-    const p = productOf(l, products);
-    if (p?.menu?.dailyCap) units.set(p.id, (units.get(p.id) ?? 0) + l.quantity);
-  }
+  const units = cappedUnits(payload, products);
   if (units.size > 0) {
     const date = dateIn(Number.isFinite(start) ? start : o.now, ctx.timezone);
     const bucket = dayBucket(date, ctx.timezone);
@@ -294,6 +299,47 @@ async function placesNow(
 }
 
 /**
+ * What the dishes on an order's lines ask a person at the business to look at: allergens nobody confirmed, a dish made to
+ * order. One test for a new order, for lines that become an order's later, and for lines automation would suggest.
+ */
+export function dishHolds(
+  lines: NonNullable<OrderLike["orderedItem"]>,
+  products: ReadonlyMap<string, MenuProduct>,
+): KitchenHold[] {
+  const hold = new Set<KitchenHold>();
+  for (const l of lines) {
+    const m = productOf(l, products)?.menu;
+    if (!m) continue;
+    if (!allergensConfirmed(m)) hold.add("allergens_unconfirmed");
+    if (m.madeToOrder) hold.add("made_to_order");
+  }
+  // A line naming something not on the menu has no allergens anyone confirmed either.
+  if (lines.some((l) => !productOf(l, products)?.menu) && lines.some((l) => productOf(l, products)?.menu)) {
+    hold.add("allergens_unconfirmed");
+  }
+  return [...hold];
+}
+
+/** The kitchen's mark on an order: no place left for it, what its dishes hold, a kitchen that accepts each by hand. */
+function markOf(
+  payload: OrderLike,
+  products: ReadonlyMap<string, MenuProduct>,
+  o: { readonly overCap: boolean; readonly byHand: boolean },
+): KitchenMark {
+  const hold: KitchenHold[] = [
+    ...(o.overCap ? (["over_cap"] as const) : []),
+    ...dishHolds(payload.orderedItem ?? [], products),
+    ...(o.byHand ? (["owner_accepts"] as const) : []),
+  ];
+  return { instant: hold.length === 0, hold };
+}
+
+/** Whether a mark puts the order before a person: what waits because of the dish or the caps does, whatever the rules say. */
+export function asksAPerson(mark: KitchenMark | undefined): boolean {
+  return mark?.hold.some((h) => h !== "owner_accepts") ?? false;
+}
+
+/**
  * The places an order takes and why it waits, once the customer confirmed it. Its slot is claimed (the
  * create's batch decides a race); each item with a daily cap takes one place per unit while there are
  * enough, else the order waits for a person (`over_cap`) and takes none.
@@ -305,30 +351,33 @@ export async function prepareOrder(
   o: { readonly locationId?: string | null | undefined },
 ): Promise<KitchenAdds> {
   const { ctx, products } = checked;
-  const k = ctx.settings.kitchen;
-  const hold = new Set<KitchenHold>();
-  const lines = payload.orderedItem ?? [];
   const places = await placesNow(db, checked, payload, { locationId: o.locationId, now: Date.now() });
   // The check found room a moment ago; gone now, the create is told the slot was taken.
   if (places.slotFull)
     throw new WriteError("slot_taken", "that slot was taken a moment ago", { details: { reason: "slot_full" } });
-  if (places.overCap) hold.add("over_cap");
   const claims = [...places.claims];
-  for (const l of lines) {
-    const m = productOf(l, products)?.menu;
-    if (!m) continue;
-    if (!allergensConfirmed(m)) hold.add("allergens_unconfirmed");
-    if (m.madeToOrder) hold.add("made_to_order");
-  }
-  // A line naming something not on the menu has no allergens anyone confirmed either.
-  if (lines.some((l) => !productOf(l, products)?.menu) && lines.some((l) => productOf(l, products)?.menu)) {
-    hold.add("allergens_unconfirmed");
-  }
-  if (k.accept === "owner") hold.add("owner_accepts");
-  const mark: KitchenMark = { instant: hold.size === 0, hold: [...hold] };
-  // What waits for a person because of the dish or the caps is marked for one, whatever the rules say.
-  const forAPerson = mark.hold.some((h) => h !== "owner_accepts");
-  return { payload: { kitchen: mark }, claims, flags: forAPerson ? { needsHuman: true } : {} };
+  const mark = markOf(payload, products, {
+    overCap: places.overCap,
+    byHand: ctx.settings.kitchen.accept === "owner",
+  });
+  return { payload: { kitchen: mark }, claims, flags: asksAPerson(mark) ? { needsHuman: true } : {} };
+}
+
+/**
+ * The mark of an order whose lines became others (what we suggested, the customer's own quantities of it, a change): of the
+ * dishes it holds now, as a new order's is. What does not hang on them stays as it was marked. An order the kitchen never
+ * marked (a business that is no kitchen, or one that wrote the order down itself) stays without a mark.
+ */
+export async function remarkedOrder(
+  db: Db,
+  payload: OrderLike & { readonly kitchen?: KitchenMark | undefined },
+): Promise<KitchenMark | undefined> {
+  if (!payload.kitchen) return undefined;
+  const { hold } = payload.kitchen;
+  return markOf(payload, await linesProducts(db, payload), {
+    overCap: hold.includes("over_cap"),
+    byHand: hold.includes("owner_accepts"),
+  });
 }
 
 /**
@@ -429,6 +478,88 @@ export async function overCapClaims(
 }
 
 /**
+ * The time a delivery date moves an order to, or null when it moves nothing: the order has no slot, or the date is one it
+ * holds already (its slot's own, or the one it was sent with beside it, which a change of quantities repeats).
+ */
+export function movesTo(
+  held: {
+    readonly fulfil?: { readonly slot?: { readonly start: string } | undefined } | undefined;
+    readonly delivery?: { readonly when?: string | undefined } | undefined;
+  },
+  delivery: { readonly when?: string | undefined } | undefined,
+): number | null {
+  const slot = held.fulfil?.slot;
+  const at = Date.parse(delivery?.when ?? "");
+  if (!slot || !Number.isFinite(at)) return null;
+  return at === Date.parse(slot.start) || at === Date.parse(held.delivery?.when ?? "") ? null : at;
+}
+
+/**
+ * An order whose new time became its own (ADR-018 §3.2): our suggestion or a change was accepted, or the customer asked
+ * for a day of their own. The kitchen makes it then: its slot is that time, with an end when it is one of the kitchen's
+ * slots. How it is had, its zone and its fee stay.
+ *
+ * The places it held go, and count as free when it takes those of its new slot and of its dishes for the new day. Agreed
+ * by both sides (`agreed`), it goes through whatever is left and takes what there is, as an order over the cap that a
+ * person accepts does. A day the customer only asks for is a request again: it takes all it needs of each, or none. What
+ * did not fit, or an asked time that is no slot of the kitchen's, is marked `over_cap`: a person accepts it.
+ */
+export async function movedOrder(
+  db: Db,
+  order: { readonly id: string; readonly payload: OrderLike & { readonly kitchen?: KitchenMark | undefined } },
+  at: number,
+  o: { readonly agreed: boolean },
+): Promise<{ readonly payload: Record<string, unknown>; readonly statements: Statement[] }> {
+  const { id, payload } = order;
+  const ctx = await kitchenContext(db);
+  const slot = slotAt(ctx, at);
+  const fulfil = {
+    ...payload.fulfil,
+    slot: { start: new Date(at).toISOString(), ...(slot ? { end: new Date(slot.end).toISOString() } : {}) },
+  };
+  const statements = [releaseStatement(id)];
+  // An order the kitchen never marked (the business wrote it down itself) held no place, and takes none.
+  if (!payload.kitchen) return { payload: { fulfil }, statements };
+
+  const products = await linesProducts(db, payload);
+  const day = dayBucket(dateIn(at, ctx.timezone), ctx.timezone);
+  const needs = [...cappedUnits(payload, products)].map(([productId, units]) => ({
+    key: capKey(productId),
+    bucket: day,
+    capacity: products.get(productId)?.menu?.dailyCap ?? 0,
+    units,
+  }));
+  // The create claims under the main slot key (its kitchen takes no location yet): so does this.
+  if (slot) needs.unshift({ key: orderSlotKey(null), bucket: at, capacity: ctx.settings.kitchen.perSlot, units: 1 });
+  let short = !slot && !o.agreed;
+  let takes = 0;
+  for (const n of needs) {
+    const taken = await takenPlaces(db, n.key, n.bucket, n.bucket, id);
+    const free = Math.max(0, n.capacity - (taken.get(n.bucket)?.size ?? 0));
+    if (free < n.units) short = true;
+    const units = free >= n.units ? n.units : o.agreed ? free : 0;
+    if (units > 0) statements.push(claimFreeStatement(n.key, id, n.bucket, n.capacity, units));
+    takes += units;
+  }
+  const others = payload.kitchen.hold.filter((h) => h !== "over_cap");
+  const mark = (over: boolean): KitchenMark => ({
+    instant: !over && others.length === 0,
+    hold: over ? [...others, "over_cap"] : others,
+  });
+  // There was room a moment ago, and an order written first took it: this one says so, as if there had been none, and
+  // waits for a person when the day was only asked for.
+  if (!short && takes > 0) {
+    statements.push({
+      sql: `UPDATE items SET payload = json_set(payload, '$.kitchen', json(?)), flags = json_patch(flags, ?)
+             WHERE id = ? AND (SELECT COUNT(*) FROM slot_claims WHERE item_id = ?) < ?`,
+      params: [JSON.stringify(mark(true)), JSON.stringify(o.agreed ? {} : { needsHuman: true }), id, id, takes],
+      method: "run",
+    });
+  }
+  return { payload: { fulfil, kitchen: mark(short) }, statements };
+}
+
+/**
  * What an order for a time adds to its lines' total, priced as the business prices it (ADR-040): the
  * fee of the zone its address falls in, and a tip as a share of the food or an amount, never more than
  * the food. The slot's end and the zone are written on the fulfilment. Nothing here refuses: the check
@@ -511,8 +642,34 @@ export function fulfilWords(
   if (f) {
     const at = f.slot ? Date.parse(f.slot.start) : Number.NaN;
     out.push(w.fulfilLine(f.method, Number.isFinite(at) ? at : null, zone));
-    if (f.fee) out.push(w.feeLine(f.zone?.name ?? "", kitchenMoney(f.fee, lang)));
   }
-  if (payload.tip?.amount && payload.tip.amount.value > 0) out.push(w.tipLine(kitchenMoney(payload.tip.amount, lang)));
-  return out;
+  return [...out, ...extraWords(payload, w, lang)];
+}
+
+/** What an order's total holds beyond its lines, each in words: the zone's fee, the tip. */
+export function extraWords(
+  payload: { readonly fulfil?: Fulfil | undefined; readonly tip?: Tip | undefined },
+  w: Words,
+  lang: string,
+): string[] {
+  const fee = payload.fulfil?.fee;
+  const tip = payload.tip?.amount;
+  return [
+    ...(fee ? [w.feeLine(payload.fulfil?.zone?.name ?? "", kitchenMoney(fee, lang))] : []),
+    ...(tip && tip.value > 0 ? [w.tipLine(kitchenMoney(tip, lang))] : []),
+  ];
+}
+
+/** The same, each named beside its amount: a page's rows. */
+export function extraRows(
+  payload: { readonly fulfil?: Fulfil | undefined; readonly tip?: Tip | undefined },
+  tag: string,
+): { readonly label: string; readonly amount: Money }[] {
+  const lang = kitchenLang(tag);
+  const fee = payload.fulfil?.fee;
+  const tip = payload.tip?.amount;
+  return [
+    ...(fee ? [{ label: feeLabel(lang, payload.fulfil?.zone?.name ?? ""), amount: fee }] : []),
+    ...(tip && tip.value > 0 ? [{ label: TIP[lang], amount: tip }] : []),
+  ];
 }

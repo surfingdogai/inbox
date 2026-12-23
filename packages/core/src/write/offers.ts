@@ -8,6 +8,7 @@ import {
   CHANGEABLE,
   changedPaths,
   changeTerms,
+  choicesOf,
   type OfferForm,
   type OfferTerms,
   orderOfferTerms,
@@ -527,7 +528,8 @@ export function lastBusinessOffer(rows: readonly OfferRow[]): OfferRow | undefin
 
 /**
  * Whether `next` asks more of the customer than `prev` did: a time at a higher price, or a line of
- * an order at a higher unit price than the same product had. Quantities and times are not money.
+ * an order at a higher unit price than the same product had, chosen alike where it was there so (a large
+ * one costs more than a small one, and asks nothing more). Quantities and times are not money.
  */
 export function dearer(prev: OfferTerms, next: OfferTerms): boolean {
   const more = (a: Money | undefined, b: Money | undefined) =>
@@ -538,7 +540,11 @@ export function dearer(prev: OfferTerms, next: OfferTerms): boolean {
     (a.productId !== undefined && a.productId === b.productId) ||
     (a.sku !== undefined && a.sku === b.sku) ||
     a.name.trim().toLowerCase() === b.name.trim().toLowerCase();
-  return (next.lines ?? []).some((l) => (prev.lines ?? []).some((p) => same(p, l) && more(p.price, l.price)));
+  return (next.lines ?? []).some((l) => {
+    const had = (prev.lines ?? []).filter((p) => same(p, l));
+    const alike = had.filter((p) => choicesOf(p) === choicesOf(l));
+    return (alike.length ? alike : had).some((p) => more(p.price, l.price));
+  });
 }
 
 /** A new offer row for `by`, from the item as the transition leaves it. */

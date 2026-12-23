@@ -153,7 +153,7 @@ export {
   RECEIPT_AMENDMENTS_ISSUED_SQL,
   RECEIPT_NOT_AMENDED_SQL,
 } from "./negotiation/changes";
-export type { DraftView } from "./negotiation/drafts";
+export type { DraftView, StaleReason } from "./negotiation/drafts";
 export {
   BREACHES,
   type Breach,

@@ -358,6 +358,18 @@ function offerLine(l: OrderLine, named = false): OfferLine {
 }
 
 /**
+ * What was chosen on a line, as one text: the same for two lines of a dish chosen alike, in whatever order the
+ * choices came. A larger size is another price for the same product, so prices are compared between lines
+ * chosen alike.
+ */
+export function choicesOf(l: { readonly options?: OfferLine["options"] | undefined }): string {
+  return (l.options ?? [])
+    .map((o) => JSON.stringify([o.groupId, o.choiceId, o.portion ?? "whole"]))
+    .sort()
+    .join();
+}
+
+/**
  * The changes we suggested to an order: its lines, their total and when it would be delivered.
  * `named`: with each choice's name, for a draft's card (`offerLine`).
  */

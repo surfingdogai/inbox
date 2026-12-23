@@ -1,5 +1,5 @@
 import type { Item, Money } from "../domain/types";
-import { fulfilWords } from "../kitchen/order";
+import { fulfilWords, movesTo } from "../kitchen/order";
 import { kitchenWords } from "../kitchen/words";
 import type { Law } from "../negotiation/holidays";
 import {
@@ -12,7 +12,7 @@ import {
   vars,
   withdrawalCopy,
 } from "./copy";
-import { type Audience, personalisedLine, statusSentence, subjectIn, whatOf } from "./describe";
+import { type Audience, lineWords, personalisedLine, statusSentence, subjectIn, whatOf } from "./describe";
 import { moneyIn, oneLine, shortRef, whenText } from "./format";
 import type { CustomerLang } from "./lang";
 import type { LinkAction } from "./links";
@@ -715,14 +715,7 @@ function bodyOf(input: CustomerMailInput): Body {
             subject: e.orderProposed.subject(s()),
             blocks: [
               [input.revised ? e.orderProposed.revised(v()) : e.orderProposed.first(v())],
-              [
-                ...p.orderedItem.map(
-                  (l) => `${l.quantity} × ${oneLine(l.name)} — ${money(times(l.price, l.quantity))}`,
-                ),
-                e.total(v({ total: money(p.totalPrice) })),
-                ...noticeLines(input, p),
-                ...(p.delivery?.when ? [`${c.page.rows.delivery}: ${when(p.delivery.when)}`] : []),
-              ],
+              orderAs(input, item, p),
               [
                 ...(until ? [e.orderProposed.answerBy(v({ deadline: when(until) }))] : []),
                 ...(item.payload.offer?.binding === false ? [c.withdrawable] : []),
@@ -925,8 +918,6 @@ function changeBody(
   const money = (m: Money) => moneyIn(m, lang);
   const booking = item.type === "booking";
   const template = `${item.type}.change.${input.event.replace("_change", "")}`;
-  const lines = (terms: { orderedItem: readonly { name: string; quantity: number; price: Money }[] }) =>
-    terms.orderedItem.map((l) => `${l.quantity} × ${oneLine(l.name)} — ${money(times(l.price, l.quantity))}`);
   const byCustomer = input.actorKind ? CUSTOMER_KINDS.has(input.actorKind) : false;
   switch (input.event) {
     case "propose_change": {
@@ -973,15 +964,7 @@ function changeBody(
         return {
           template,
           subject: e.askOrderSubject(s()),
-          blocks: [
-            [e.askOrder(v())],
-            [
-              ...lines(next),
-              c.email.total(v({ total: money(next.totalPrice) })),
-              ...(next.delivery?.when ? [`${c.page.rows.delivery}: ${when(next.delivery.when)}`] : []),
-            ],
-            [...answer, ...withdrawable],
-          ],
+          blocks: [[e.askOrder(v())], orderAs(input, item, next), [...answer, ...withdrawable]],
         };
       }
       return null;
@@ -1004,14 +987,7 @@ function changeBody(
         return {
           template,
           subject: e.doneSubject(s()),
-          blocks: [
-            [e.doneOrder(v())],
-            [
-              ...lines(item.payload),
-              c.email.total(v({ total: money(item.payload.totalPrice) })),
-              ...(item.payload.delivery?.when ? [`${c.page.rows.delivery}: ${when(item.payload.delivery.when)}`] : []),
-            ],
-          ],
+          blocks: [[e.doneOrder(v())], orderAs(input, item, item.payload)],
         };
       }
       return null;
@@ -1134,11 +1110,7 @@ function orderLines(input: CustomerMailInput, item: Extract<Item, { type: "order
   const c = copyFor(input.lang);
   const lines = item.payload.orderedItem.map((l) => {
     const open = input.unpriced && !l.productId;
-    const chosen = (l.options ?? [])
-      .map((o) => `${o.portion === "left" || o.portion === "right" ? "½ " : ""}${oneLine(o.name ?? o.choiceId)}`)
-      .join(", ");
-    const note = l.note ? ` “${oneLine(l.note).slice(0, 200)}”` : "";
-    return `${l.quantity} × ${l.name}${chosen ? ` (${chosen})` : ""}${note} — ${open ? c.email.lineToConfirm : moneyIn(times(l.price, l.quantity), input.lang)}`;
+    return `${lineWords(l)} — ${open ? c.email.lineToConfirm : moneyIn(times(l.price, l.quantity), input.lang)}`;
   });
   const kitchen = fulfilWords(item.payload, kitchenWords(input.lang, input.business), input.timezone, input.lang).map(
     (l) => `${l}.`,
@@ -1150,6 +1122,26 @@ function orderLines(input: CustomerMailInput, item: Extract<Item, { type: "order
       ? c.email.priceToConfirm
       : c.email.total(vars({ total: moneyIn(item.payload.totalPrice, input.lang) })),
     ...(input.unpriced ? [] : noticeLines(input, item.payload)),
+  ];
+}
+
+/** The order as a change would have it, or as one made it, with when it is delivered once that is set. */
+function orderAs(
+  input: CustomerMailInput,
+  item: Extract<Item, { type: "order" }>,
+  next: Pick<Extract<Item, { type: "order" }>["payload"], "orderedItem" | "totalPrice" | "personalised" | "delivery">,
+): string[] {
+  const { orderedItem, totalPrice, personalised, delivery } = next;
+  const { fulfil } = item.payload;
+  // An order for a time says when with how it is had: another day asked for is told there, in its slot's place.
+  const at = movesTo(item.payload, delivery);
+  const moved = fulfil && at !== null ? { fulfil: { ...fulfil, slot: { start: new Date(at).toISOString() } } } : {};
+  const as = { ...item, payload: { ...item.payload, orderedItem, totalPrice, personalised, ...moved } };
+  return [
+    ...orderLines({ ...input, unpriced: false }, as),
+    ...(delivery?.when && !fulfil?.slot
+      ? [`${copyFor(input.lang).page.rows.delivery}: ${whenText(delivery.when, input.timezone, input.lang)}`]
+      : []),
   ];
 }
 

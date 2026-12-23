@@ -129,7 +129,10 @@ async function productsOf(db: Db) {
 const tokens = new Map<string, string>();
 
 /** An order of the customer's for catalogue products, through the public door, accepted by the owner. */
-async function acceptedOrder(s: S, lines: { productId: string; name: string; quantity: number; price: number }[]) {
+async function acceptedOrder(
+  s: S,
+  lines: { productId: string; name: string; quantity: number; price: number; note?: string }[],
+) {
   const total = lines.reduce((sum, l) => sum + l.price * l.quantity, 0);
   const made = await confirmed(
     (r) => s.inbox.app.request(r),
@@ -143,6 +146,7 @@ async function acceptedOrder(s: S, lines: { productId: string; name: string; qua
             name: l.name,
             quantity: l.quantity,
             price: { value: l.price, currency: "KES" },
+            ...(l.note ? { note: l.note } : {}),
           })),
           totalPrice: { value: total, currency: "KES" },
           delivery: { method: "delivery" },
@@ -573,6 +577,44 @@ describe("orders paid at the shop's own checkout", () => {
       state: "awaiting_payment",
       payload: { paymentUrl: `https://${s.shop.host}/checkout/${orders[1]?.id}` },
     });
+  });
+
+  it("proposes the shop's total for one product asked for in two ways, and each line stays as it was asked for", async () => {
+    const s = await setup();
+    const { mandaziId } = await stocked(s);
+    s.shop.taxRate = 0.16;
+    const mandazi = { productId: mandaziId, name: "Mandazi (6)" };
+    const id = await acceptedOrder(s, [
+      { ...mandazi, quantity: 1, price: 30_000, note: "no sugar" },
+      { ...mandazi, quantity: 2, price: 30_000 },
+    ]);
+    const KES = (value: number) => ({ value, currency: "KES" });
+    const proposed = async (charges: number) => {
+      await drain(s, 60_000);
+      const res = await s.call("POST", `/v1/owner/items/${id}/payments/shop-total`, undefined, s.owner);
+      expect(res.status, await res.clone().text()).toBe(200);
+      const change = (await itemOf(s.db, id)).payload.change as { orderedItem: unknown[]; totalPrice: unknown };
+      expect(change.totalPrice).toEqual(KES(90_000 + charges));
+      expect(change.orderedItem).toEqual([
+        { ...mandazi, sku: "MDZ-6", quantity: 1, price: KES(30_000), note: "no sugar" },
+        { ...mandazi, sku: "MDZ-6", quantity: 2, price: KES(30_000) },
+        { sku: "_shop_charges", name: "Tax and charges", quantity: 1, price: KES(charges) },
+      ]);
+    };
+    await proposed(14_400);
+
+    // Accepted, and the shop counts more by then: what it added before goes into the new line, on no line of theirs.
+    s.shop.taxRate = 0.2;
+    const q = `access_token=${tokens.get(id)}`;
+    const status = (await (await s.call("GET", `/v1/items/${id}?${q}`)).json()) as {
+      offer: { id: string; terms_sha: string };
+    };
+    const accepted = await s.call("POST", `/v1/items/${id}/accept?${q}`, {
+      offer_id: status.offer.id,
+      terms_sha: status.offer.terms_sha,
+    });
+    expect(accepted.status, await accepted.clone().text()).toBe(200);
+    await proposed(18_000);
   });
 
   it("closes the link and leaves the order to the owner when the shop cancels it unpaid", async () => {
