@@ -133,6 +133,7 @@ import type { ScreenInput } from "../spam/types";
 import { StayCapabilities } from "../stays/capability";
 import { stayLang } from "../stays/copy";
 import { staySchedules } from "../stays/payments";
+import { draftQuoteChanged } from "../stays/transition";
 import { TradeCapabilities } from "../trades/capability";
 import { workProfile } from "../trades/job";
 import { registerWorkResolver } from "../trades/job-tool";
@@ -2077,7 +2078,7 @@ export class Capabilities {
       ),
       mailForItem(this.db, item.id),
     ]);
-    const draft = await draftRow(this.db, item.id);
+    const draft = await this.draftOf(stored, nowOf(caller));
     const tz = await this.timezone();
     const calendar = await calendarFit(this.db, item, tz);
     const verdict = await this.spam.verdictOf(item.id);
@@ -2147,8 +2148,16 @@ export class Capabilities {
         created_at: new Date(m.createdAt).toISOString(),
         entry_id: m.entryId,
       })),
-      draft: draft ? draftView(draft, await draftIsStale(this.db, draft, item.version)) : null,
+      draft,
     };
+  }
+
+  /** The item's draft as its card shows it, and why it can no longer go as it is, when it cannot. */
+  private async draftOf(item: Item, now: number): Promise<DraftView | null> {
+    const draft = await draftRow(this.db, item.id);
+    if (!draft) return null;
+    if (await draftIsStale(this.db, draft, item.version)) return draftView(draft, "item_moved");
+    return draftView(draft, (await draftQuoteChanged(this.db, item, draft, now)) ? "quote_changed" : null);
   }
 
   /**
@@ -2431,15 +2440,11 @@ export class Capabilities {
    */
   async listOffers(caller: Caller, input: T.GetItemInput): Promise<{ offers: OfferView[]; draft: DraftView | null }> {
     requireBusiness(caller);
-    const [row] = await this.db.orm
-      .select({ id: items.id, version: items.version })
-      .from(items)
-      .where(eq(items.id, input.item_id));
+    const [row] = await this.db.orm.select().from(items).where(eq(items.id, input.item_id));
     if (!row) throw new WriteError("not_found", "no such item");
-    const draft = await draftRow(this.db, row.id);
     return {
       offers: (await offerRows(this.db, row.id)).map(offerView),
-      draft: draft ? draftView(draft, await draftIsStale(this.db, draft, row.version)) : null,
+      draft: await this.draftOf(rowToItem(row), nowOf(caller)),
     };
   }
 

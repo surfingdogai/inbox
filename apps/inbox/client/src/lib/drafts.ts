@@ -34,6 +34,13 @@ export function notSentWords(breaches: readonly string[]): string {
   return breaches.length ? `Not sent: it is ${breachWords(breaches)}.` : "Not sent yet.";
 }
 
+/** Why a draft can no longer go as it is. An inbox from before the reason said only that it moved. */
+export function staleWords(draft: Pick<DraftView, "stale_reason">): string {
+  return draft.stale_reason === "quote_changed"
+    ? "Its quote would come out different now, so it can't go as it is."
+    : "The request has moved since, so it can't go as it is.";
+}
+
 /** A stay's line, as its quote holds it (stays/price.ts): its words, its amount, and who collects it. */
 interface StayLine {
   readonly label: string;

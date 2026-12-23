@@ -1,6 +1,6 @@
 import { FilePenLine } from "lucide-react";
 import { problemOf } from "../lib/api";
-import { type DraftView, draftDetails, notSentWords, termsLine } from "../lib/drafts";
+import { type DraftView, draftDetails, notSentWords, staleWords, termsLine } from "../lib/drafts";
 import { byWord } from "../lib/format";
 import { useDraft } from "../lib/queries";
 import { Toast } from "./Feedback";
@@ -49,9 +49,7 @@ export function DraftCard({
       {draft.terms.notes?.trim() && (
         <p className="hint">Its words to the customer, which no person here wrote: “{draft.terms.notes.trim()}”</p>
       )}
-      {draft.stale && (
-        <p className="hint">The item has moved since, so it cannot go as it is: make your own offer, or drop it.</p>
-      )}
+      {draft.stale && <p className="hint">{staleWords(draft)} Make your own offer, or drop it.</p>}
       {error && <Toast tone="danger" text={problemOf(error).detail} />}
       <div className="actions">
         {!draft.stale && (

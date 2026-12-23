@@ -8,6 +8,7 @@ import {
   notSentWords,
   orderExtras,
   saidWords,
+  staleWords,
   termsLine,
 } from "../client/src/lib/drafts";
 import { formatDateTime } from "../client/src/lib/format";
@@ -135,5 +136,19 @@ describe("a draft's card", () => {
     expect(card).not.toContain("Not sent: it");
     const phone = readFileSync(path.resolve(import.meta.dirname, "../../mobile/src/screens/Item.tsx"), "utf8");
     expect(phone).toContain("notSentWords(d.breaches)");
+  });
+
+  it("says why a draft can no longer go as it is, on the web and on the phone alike", () => {
+    expect(staleWords({ stale_reason: "quote_changed" })).toBe(
+      "Its quote would come out different now, so it can't go as it is.",
+    );
+    expect(staleWords({ stale_reason: "item_moved" })).toBe("The request has moved since, so it can't go as it is.");
+    // An inbox from before the reason: it had only this one.
+    expect(staleWords({})).toBe("The request has moved since, so it can't go as it is.");
+    for (const file of ["../client/src/components/Draft.tsx", "../../mobile/src/screens/Item.tsx"]) {
+      const card = readFileSync(path.resolve(import.meta.dirname, file), "utf8");
+      expect(card).toMatch(/staleWords\((draft|d)\)/);
+      expect(card).not.toContain("moved since");
+    }
   });
 });

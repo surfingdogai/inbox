@@ -1152,8 +1152,10 @@ points, which await review:
   transition's input), not as `item_offers` rows of status `draft`: a draft is no offer anyone saw, so
   it takes no rev or round. Making one is the self-transition `draft_offer` (`needsHuman`, no word to
   the customer, no rule run), answered `202 drafted {id, breaches}`; the owner is emailed once an hour
-  per item at most. It is stale once anything but a flag or another draft moved the item. Only the owner
-  in person sends it (`POST …/offers/draft/send`; there is no MCP tool) or drops it. Past the last round
+  per item at most. It is stale once anything but a flag or another draft moved the item, and a stay's
+  also while its quote, worked out now, is not the one its card shows (`stale_reason`: `item_moved`,
+  `quote_changed`); a stale draft's card says so and offers no Send. Only the owner in person sends it
+  (`POST …/offers/draft/send`; there is no MCP tool) or drops it. Past the last round
   and worse than before are now drafts, not the refusals `round_left` and `worse_than_before` of
   Amendment 2; a customer past the last round is still passed to a person.
 - **Reading the limits.** `get_settings` leaves out `negotiation.ai` and `negotiation.rewards` for

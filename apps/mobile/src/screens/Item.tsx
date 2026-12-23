@@ -8,6 +8,7 @@ import {
   notSentWords,
   orderExtras,
   saidWords,
+  staleWords,
   termsLine,
 } from "../../../inbox/client/src/lib/drafts";
 import {
@@ -877,7 +878,7 @@ export function DraftCard(p: {
         </ul>
       )}
       {note && <p className="sub">It also writes to them, in words no person here wrote. Read them before it goes.</p>}
-      {d.stale && <p className="sub">The request has moved since, so it can't go as it is.</p>}
+      {d.stale && <p className="sub">{staleWords(d)}</p>}
       <div className="spam-acts">
         {!d.stale && (
           <button type="button" className="btn sm ink" disabled={p.busy} onClick={() => p.onSend(d)}>

@@ -21,9 +21,16 @@ export interface DraftView {
   /** Who drafted it: the owner's AI, a rule, a key, and its name when it has one. */
   readonly by: { readonly kind: string; readonly id: string; readonly name?: string | undefined };
   readonly created_at: string;
-  /** The item has moved since: it can no longer be sent as it is. */
+  /** It can no longer be sent as it is. */
   readonly stale: boolean;
+  /**
+   * Why, when it is stale: the item has moved since, or a stay's quote would now come out otherwise (its
+   * rates, a payment platform, a date passed).
+   */
+  readonly stale_reason?: StaleReason | undefined;
 }
+
+export type StaleReason = "item_moved" | "quote_changed";
 
 export interface DraftRow {
   readonly itemId: string;
@@ -88,7 +95,7 @@ export async function draftIsStale(db: Db, d: DraftRow, itemVersion: number): Pr
 }
 
 /** The draft as the owner's doors show it. */
-export function draftView(d: DraftRow, stale: boolean): DraftView {
+export function draftView(d: DraftRow, stale: StaleReason | null): DraftView {
   return {
     id: d.id,
     event: d.event,
@@ -96,7 +103,8 @@ export function draftView(d: DraftRow, stale: boolean): DraftView {
     breaches: d.breaches,
     by: { kind: d.actorKind, id: d.actorId, ...(d.actorName ? { name: d.actorName } : {}) },
     created_at: new Date(d.createdAt).toISOString(),
-    stale,
+    stale: stale !== null,
+    ...(stale ? { stale_reason: stale } : {}),
   };
 }
 

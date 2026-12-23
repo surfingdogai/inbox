@@ -156,6 +156,15 @@ describe("a stay's draft, sent as it is", () => {
     expect((error as WriteError).details).toMatchObject({ guard: "draft_terms" });
   }
 
+  /** What the card shows, before anyone presses Send: nothing, or why it can no longer go as it is. */
+  async function card(caps: Awaited<ReturnType<typeof kijaniHouse>>["caps"], id: string): Promise<string | null> {
+    const { draft } = await caps.getItem(owner, { item_id: id });
+    if (!draft) throw new Error("no draft");
+    expect((await caps.listOffers(owner, { item_id: id })).draft).toEqual(draft);
+    expect(draft.stale).toBe(draft.stale_reason !== undefined);
+    return draft.stale_reason ?? null;
+  }
+
   async function draftOf(db: Db, id: string): Promise<Record<string, unknown>> {
     const { rows } = await db.client.query({
       sql: "SELECT terms FROM offer_drafts WHERE item_id = ?",
@@ -171,15 +180,16 @@ describe("a stay's draft, sent as it is", () => {
     await k.caps.setup.applyPreset(owner, { preset: "stays", replace: false });
     const id = await request(k.caps, k.rooms.garden);
     await drain(k.db);
-    const { validThrough: shown, ...card } = await draftOf(k.db, id);
+    const { validThrough: shown, ...said } = await draftOf(k.db, id);
     expect(Date.parse(String(shown))).toBe(clock.now + 24 * 3_600_000);
     clock.now += 5 * 3_600_000;
+    expect(await card(k.caps, id)).toBeNull();
     const sent = await k.caps.sendOfferDraft(owner, { item_id: id });
     expect(sent.view.item.state).toBe("quoted");
     const quote = (sent.view.item.payload as PayloadOf<"stay">).quote;
     if (!quote) throw new Error("no quote");
     const { validThrough, ...terms } = quoteDraftTerms(quote);
-    expect(JSON.parse(JSON.stringify(terms))).toEqual(card);
+    expect(JSON.parse(JSON.stringify(terms))).toEqual(said);
     expect(Date.parse(String(validThrough))).toBe(clock.now + 24 * 3_600_000);
   });
 
@@ -197,6 +207,7 @@ describe("a stay's draft, sent as it is", () => {
       base_guests: 2,
     });
     clock.now += 90 * 60_000;
+    expect(await card(k.caps, id)).toBe("quote_changed");
     await stale(k.caps.sendOfferDraft(owner, { item_id: id }));
     expect(await item(k.db, id)).toEqual({ state: "requested", needsHuman: true, draft: "quote" });
     // The rates back as they were: the same quote, and it goes.
@@ -206,7 +217,25 @@ describe("a stay's draft, sent as it is", () => {
       nightly: 650_000,
       base_guests: 2,
     });
+    expect(await card(k.caps, id)).toBeNull();
     expect((await k.caps.sendOfferDraft(owner, { item_id: id })).view.item.state).toBe("quoted");
+  });
+
+  it("says so on its card too when the rates no longer price its nights, and when the item has moved", async () => {
+    clock.now = Date.parse("2026-11-02T06:00:00Z");
+    const k = await kijaniHouse();
+    await k.caps.setup.applyPreset(owner, { preset: "stays", replace: false });
+    const id = await request(k.caps, k.rooms.garden);
+    await drain(k.db);
+    expect(await card(k.caps, id)).toBeNull();
+    // Its first night is behind it: nothing prices it any more.
+    const then = clock.now;
+    clock.now = Date.parse("2026-12-20T06:00:00Z");
+    expect(await card(k.caps, id)).toBe("quote_changed");
+    clock.now = then;
+    // The owner asks the guest for something first: the request it was made on has moved.
+    await transitionItem(k.db, owner, { itemId: id, event: "request_info", input: { note: "When do you arrive?" } });
+    expect(await card(k.caps, id)).toBe("item_moved");
   });
 
   it("does not go once a payment platform would ask for money now that the card said is paid there", async () => {
@@ -215,9 +244,11 @@ describe("a stay's draft, sent as it is", () => {
     await r.caps.setup.applyPreset(owner, { preset: "stays", replace: false });
     const id = await request(r.caps, r.rooms.japanese);
     await drain(r.db);
-    const card = await draftOf(r.db, id);
-    expect((card.schedule as { type: string }[]).map((s) => s.type)).toEqual(["at_property"]);
+    const said = await draftOf(r.db, id);
+    expect((said.schedule as { type: string }[]).map((s) => s.type)).toEqual(["at_property"]);
+    expect(await card(r.caps, id)).toBeNull();
     await payPlatform(r.db, { cards: true });
+    expect(await card(r.caps, id)).toBe("quote_changed");
     await stale(r.caps.sendOfferDraft(owner, { item_id: id }));
     expect((await item(r.db, id)).state).toBe("requested");
   });
@@ -248,7 +279,9 @@ describe("a stay's draft, sent as it is", () => {
     // The owner's AI quotes from the rates: kept for a person, who looks at the other channels first.
     const quote = { itemId: id, event: "quote", input: { from: "rates" } };
     expect(await refused(transitionItem(k.db, ownerAi, quote))).toBe("outside_limits");
+    expect(await card(k.caps, id)).toBeNull();
     await rate(700_000);
+    expect(await card(k.caps, id)).toBe("quote_changed");
     await stale(k.caps.sendOfferDraft(owner, { item_id: id }));
     await rate(650_000);
     expect((await k.caps.sendOfferDraft(owner, { item_id: id })).view.item.state).toBe("quoted");
@@ -267,7 +300,9 @@ describe("a stay's draft, sent as it is", () => {
     const change = { itemId: id, event: "propose_change", input: { checkIn: "2026-12-13", checkOut: "2026-12-15" } };
     expect(await refused(transitionItem(k.db, ownerAi, change))).toBe("outside_limits");
     expect(await item(k.db, id)).toMatchObject({ draft: "propose_change" });
+    expect(await card(k.caps, id)).toBeNull();
     await rate(720_000);
+    expect(await card(k.caps, id)).toBe("quote_changed");
     await stale(k.caps.sendOfferDraft(owner, { item_id: id }));
     await rate(650_000);
     const sent = await k.caps.sendOfferDraft(owner, { item_id: id });
