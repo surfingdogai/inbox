@@ -13,7 +13,7 @@ import { claimStatements } from "../write/slots";
 import { type KitchenContext, kitchenContext, type MenuProduct, productsById, productsBySku } from "./context";
 import { methodsOf, pausedUntil } from "./settings";
 import { capKey, dayBucket, daySlots, freePlaces, orderSlotKey, slotAt, takenPlaces, weekdayOf } from "./slots";
-import { kitchenMoney, kitchenWords, type Words } from "./words";
+import { feeLabel, kitchenLang, kitchenMoney, kitchenWords, TIP, type Words } from "./words";
 
 /**
  * An order for a time, as the kitchen takes it (ADR-040). Before the customer confirms anything the
@@ -511,8 +511,34 @@ export function fulfilWords(
   if (f) {
     const at = f.slot ? Date.parse(f.slot.start) : Number.NaN;
     out.push(w.fulfilLine(f.method, Number.isFinite(at) ? at : null, zone));
-    if (f.fee) out.push(w.feeLine(f.zone?.name ?? "", kitchenMoney(f.fee, lang)));
   }
-  if (payload.tip?.amount && payload.tip.amount.value > 0) out.push(w.tipLine(kitchenMoney(payload.tip.amount, lang)));
-  return out;
+  return [...out, ...extraWords(payload, w, lang)];
+}
+
+/** What an order's total holds beyond its lines, each in words: the zone's fee, the tip. */
+export function extraWords(
+  payload: { readonly fulfil?: Fulfil | undefined; readonly tip?: Tip | undefined },
+  w: Words,
+  lang: string,
+): string[] {
+  const fee = payload.fulfil?.fee;
+  const tip = payload.tip?.amount;
+  return [
+    ...(fee ? [w.feeLine(payload.fulfil?.zone?.name ?? "", kitchenMoney(fee, lang))] : []),
+    ...(tip && tip.value > 0 ? [w.tipLine(kitchenMoney(tip, lang))] : []),
+  ];
+}
+
+/** The same, each named beside its amount: a page's rows. */
+export function extraRows(
+  payload: { readonly fulfil?: Fulfil | undefined; readonly tip?: Tip | undefined },
+  tag: string,
+): { readonly label: string; readonly amount: Money }[] {
+  const lang = kitchenLang(tag);
+  const fee = payload.fulfil?.fee;
+  const tip = payload.tip?.amount;
+  return [
+    ...(fee ? [{ label: feeLabel(lang, payload.fulfil?.zone?.name ?? ""), amount: fee }] : []),
+    ...(tip && tip.value > 0 ? [{ label: TIP[lang], amount: tip }] : []),
+  ];
 }

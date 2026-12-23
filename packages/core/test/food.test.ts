@@ -18,6 +18,7 @@ import type { ConnectorCapabilities } from "../src/connectors/capability";
 import { ConnectorError, type OrdersWriter, type PosOrderRef, type RunContext } from "../src/connectors/sdk";
 import type { SetupSnapshot } from "../src/connectors/setup-snapshot";
 import { resolveWrite } from "../src/connectors/write-first";
+import { linksForEmail } from "../src/customer/links";
 import { renderCustomerMail } from "../src/customer/mail";
 import { createDb, type Db } from "../src/db";
 import { customerCopyProblems } from "../src/i18n/customer-words";
@@ -1880,5 +1881,222 @@ describe("what customers read, in the business's words (the copy lint)", () => {
       ];
       expect(customerCopyProblems(strings, lang), lang).toEqual([]);
     }
+  });
+});
+
+describe("a change to an order keeps what the customer chose, the delivery fee and the tip", () => {
+  const CHOSEN = { options: [{ groupId: "sauce", choiceId: "hot", name: "매운맛" }], note: "no radish" };
+  /** Two chickens to deliver, one hot with a word for the kitchen and one plain, with a tip. */
+  const ordered = async () => {
+    const s = await crunch();
+    const chicken = await dish(s, BUSAN_T, {
+      name: "양념 치킨",
+      price: 18000,
+      currency: "KRW",
+      menu: {
+        section: "chicken",
+        optionGroups: [
+          { id: "sauce", name: "소스", min: 0, max: 1, choices: [{ id: "hot", name: "매운맛", priceDelta: 1000 }] },
+        ],
+      },
+    });
+    const slots = await s.caps.food.listOrderSlots(
+      { date: "2026-11-04", method: "delivery", postal_code: "48058", country: "KR" },
+      BUSAN_T,
+      "en",
+    );
+    const made = await s.caps.createOrder(
+      customer(BUSAN_T),
+      order(
+        [
+          line(chicken.product.id, "치킨", 1, KRW(1), {
+            options: [{ groupId: "sauce", choiceId: "hot" }],
+            note: "no radish",
+          }),
+          line(chicken.product.id, "치킨", 1, KRW(1)),
+        ],
+        { method: "delivery", slot: { start: slots.slots[0]?.start } },
+        {
+          shippingAddress: { streetAddress: "Haeundae-ro 1", postalCode: "48058", addressCountry: "KR" },
+          tip: { percent: 10 },
+        },
+      ),
+    );
+    const id = made.view.item.id;
+    const theirs: Caller = { ...customer(BUSAN_T), accessToken: made.accessToken as string };
+    /** The lines, the zone's fee and the tip: what the total is made of. */
+    const EXTRAS = 3000 + 3700;
+    expect((await itemOf(s.db, id)).payload.totalPrice).toEqual(KRW(19000 + 18000 + EXTRAS));
+    const l = (quantity: number, price: number, extra: Record<string, unknown> = {}) => ({
+      productId: chicken.product.id,
+      name: "양념 치킨",
+      quantity,
+      price: KRW(price),
+      ...extra,
+    });
+    const act = (caller: Caller, event: string, input?: Record<string, unknown>) =>
+      transitionItem(s.db, caller, { itemId: id, event, ...(input ? { input } : {}) });
+    const read = async () => {
+      const [row] = await s.db.orm.select().from(items).where(eq(items.id, id));
+      return rowToItem(row as NonNullable<typeof row>) as Extract<ReturnType<typeof rowToItem>, { type: "order" }>;
+    };
+    return { s, id, theirs, l, act, read, EXTRAS };
+  };
+  const me = person(BUSAN_T);
+
+  it("suggested by us: on the line, in the email, on the page they answer on, and in the order once they accept", async () => {
+    const o = await ordered();
+    await o.act(me, "propose", { orderedItem: [o.l(2, 19000, { line: 0 }), o.l(1, 18000, { line: 1 })] });
+    const item = await o.read();
+    const total = KRW(2 * 19000 + 18000 + o.EXTRAS);
+    expect(item.payload.proposed?.orderedItem[0]).toMatchObject({ quantity: 2, ...CHOSEN });
+    expect(item.payload.proposed?.orderedItem[1]?.options).toBeUndefined();
+    expect(item.payload.proposed?.orderedItem[1]?.note).toBeUndefined();
+    expect(item.payload.proposed?.totalPrice).toEqual(total);
+
+    const mail = renderCustomerMail({
+      item,
+      event: "propose",
+      fromState: "received",
+      lang: "en",
+      timezone: "Asia/Seoul",
+      business: "Seoul Crunch Chicken",
+      now: BUSAN_T,
+    });
+    expect(mail.text).toContain("2 × 양념 치킨 (매운맛) “no radish” — ₩38,000");
+    expect(mail.text).toContain("1 × 양념 치킨 — ₩18,000");
+    expect(mail.text).toContain("Delivery (Haeundae): ₩3,000.");
+    expect(mail.text).toContain("Tip: ₩3,700.");
+
+    const links = await linksForEmail(o.s.db, o.s.caps.secrets, item, {
+      mailKey: "test:propose",
+      lang: "en",
+      base: "https://kitchen.example",
+      now: BUSAN_T,
+      minNoticeMin: 60,
+    });
+    const token = String(links?.get("accept_order")).split("/c/")[1] as string;
+    const page = await o.s.caps.customer.linkView(token, { now: BUSAN_T });
+    const rows = (page.rows ?? []).map((r) => [r.label, r.value]);
+    expect(rows.slice(0, 5)).toEqual([
+      ["2 × 양념 치킨 (매운맛) “no radish”", "₩38,000"],
+      ["1 × 양념 치킨", "₩18,000"],
+      ["Delivery (Haeundae)", "₩3,000"],
+      ["Tip", "₩3,700"],
+      ["Total", "₩62,700"],
+    ]);
+
+    await o.act(o.theirs, "accept");
+    const taken = await o.read();
+    expect(taken.state).toBe("accepted");
+    expect(taken.payload.orderedItem[0]).toMatchObject({ quantity: 2, ...CHOSEN });
+    expect(taken.payload.totalPrice).toEqual(total);
+  });
+
+  it("two lines of one dish chosen differently are never taken for each other", async () => {
+    const o = await ordered();
+    // It could be either: we ask which, and write nothing.
+    const which = await refused(o.act(me, "propose", { orderedItem: [o.l(1, 18000)] }));
+    expect(which.fields?.[0]).toMatchObject({ path: "input.orderedItem.0.line", problem: "missing" });
+    expect(which.fields?.[0]?.message).toMatch(/^say which line it changes, 0 or 1/);
+    const none = await refused(o.act(me, "propose", { orderedItem: [o.l(1, 17000, { line: 2 })] }));
+    expect(none.fields?.[0]).toMatchObject({ path: "input.orderedItem.0.line", problem: "invalid" });
+    expect((await o.read()).state).toBe("received");
+    await o.act(me, "propose", { orderedItem: [o.l(1, 17000, { line: 0 })] });
+    const hot = (await o.read()).payload.proposed?.orderedItem;
+    expect(hot).toHaveLength(1);
+    expect(hot?.[0]).toMatchObject({ price: KRW(17000), ...CHOSEN });
+    expect(hot?.[0]).not.toHaveProperty("line");
+    // Suggested again, the lines are those of what we suggested last. Named only by its name, it is still that dish.
+    await o.act(me, "propose", {
+      orderedItem: [o.l(3, 16000, { productId: undefined }), o.l(1, 2000, { productId: undefined, name: "콜라" })],
+    });
+    const again = (await o.read()).payload.proposed?.orderedItem;
+    expect(again?.[0]).toMatchObject({ ...o.l(3, 16000), ...CHOSEN });
+    expect(again?.[1]).toEqual({ name: "콜라", quantity: 1, price: KRW(2000) });
+    // One more of it: which of the two is the one already there, and which is new?
+    const more = await refused(o.act(me, "propose", { orderedItem: [o.l(1, 16000), o.l(1, 15000)] }));
+    expect(more.fields?.map((f) => f.path)).toEqual(["input.orderedItem.0.line", "input.orderedItem.1.line"]);
+    await o.act(me, "propose", { orderedItem: [o.l(1, 15000), o.l(1, 16000, { line: 0 })] });
+    const two = (await o.read()).payload.proposed?.orderedItem;
+    expect(two?.[0]?.options).toBeUndefined();
+    expect(two?.[1]).toMatchObject(CHOSEN);
+    // Another dish in its place is another dish: nothing chosen for the first goes with it.
+    await o.act(me, "propose", { orderedItem: [o.l(1, 9000, { productId: undefined, name: "떡볶이", line: 1 })] });
+    expect((await o.read()).payload.proposed?.orderedItem[0]).toEqual({
+      name: "떡볶이",
+      quantity: 1,
+      price: KRW(9000),
+    });
+  });
+
+  it("the customer's other quantities keep the fee and the tip in the total", async () => {
+    const o = await ordered();
+    await o.act(me, "propose", { orderedItem: [o.l(2, 19000, { line: 0 }), o.l(1, 18000, { line: 1 })] });
+    await o.act(o.theirs, "counter", { lines: [{ index: 0, quantity: 1 }] });
+    const item = await o.read();
+    expect(item.payload.orderedItem[0]).toMatchObject({ quantity: 1, ...CHOSEN });
+    expect(item.payload.totalPrice).toEqual(KRW(19000 + 18000 + o.EXTRAS));
+  });
+
+  it("a change to the accepted order too, whoever asks for it, and once payment was asked for", async () => {
+    const o = await ordered();
+    await o.act(me, "accept");
+    await o.act(o.theirs, "propose_change", { lines: [{ index: 1, quantity: 2 }] });
+    expect((await o.read()).payload.change).toMatchObject({
+      totalPrice: KRW(19000 + 2 * 18000 + o.EXTRAS),
+      orderedItem: [CHOSEN, { quantity: 2 }],
+    });
+    await o.act(me, "accept_change");
+    expect((await o.read()).payload.totalPrice).toEqual(KRW(19000 + 2 * 18000 + o.EXTRAS));
+
+    await o.act(me, "propose_change", { orderedItem: [o.l(1, 19000, { line: 0 }), o.l(1, 18000, { line: 1 })] });
+    const change = await o.read();
+    expect(change.payload.change?.orderedItem[0]).toMatchObject(CHOSEN);
+    expect(change.payload.change?.totalPrice).toEqual(KRW(19000 + 18000 + o.EXTRAS));
+    const mail = renderCustomerMail({
+      item: change,
+      event: "propose_change",
+      fromState: "accepted",
+      lang: "en",
+      timezone: "Asia/Seoul",
+      business: "Seoul Crunch Chicken",
+      now: BUSAN_T,
+    });
+    expect(mail.text).toContain("매운맛");
+    expect(mail.text).toContain("Delivery (Haeundae): ₩3,000");
+    expect(mail.text).toContain("Tip: ₩3,700");
+    await o.act(o.theirs, "accept_change");
+    expect((await o.read()).payload.orderedItem[0]).toMatchObject(CHOSEN);
+
+    // Its total is settled now, and the same total is not another one because of the fee.
+    await o.act(me, "request_payment");
+    await o.act(me, "propose_change", { orderedItem: [o.l(1, 18500, { line: 0 }), o.l(1, 18500, { line: 1 })] });
+    expect((await o.read()).payload.change?.totalPrice).toEqual(KRW(19000 + 18000 + o.EXTRAS));
+  });
+
+  it("the owner's assistant suggests within the owner's limits, judged with the choices, and the total holds", async () => {
+    // At its list price, choices included, it goes without asking.
+    const o = await ordered();
+    const listed = await o.act(assistant(BUSAN_T), "propose", { orderedItem: [o.l(1, 19000, { line: 0 })] });
+    expect(listed.drafted).toBeUndefined();
+    const item = await o.read();
+    expect(item.payload.proposed?.orderedItem[0]).toMatchObject(CHOSEN);
+    expect(item.payload.proposed?.totalPrice).toEqual(KRW(19000 + o.EXTRAS));
+  });
+
+  it("one over the limits waits for the owner, who sends it as it is: its lines are still told apart", async () => {
+    // The hot one costs ₩19,000: ₩18,000 for it is a discount, which is the owner's to give.
+    const o = await ordered();
+    const held = await o.act(assistant(BUSAN_T), "propose", {
+      orderedItem: [o.l(1, 18000, { line: 0 }), o.l(1, 18000, { line: 1 })],
+    });
+    expect(held.drafted?.breaches).toEqual(["below_floor"]);
+    expect((await o.read()).state).toBe("received");
+    await o.s.caps.sendOfferDraft(me, { item_id: o.id });
+    const sent = (await o.read()).payload.proposed;
+    expect(sent?.orderedItem[0]).toMatchObject(CHOSEN);
+    expect(sent?.orderedItem[1]?.options).toBeUndefined();
+    expect(sent?.totalPrice).toEqual(KRW(2 * 18000 + o.EXTRAS));
   });
 });

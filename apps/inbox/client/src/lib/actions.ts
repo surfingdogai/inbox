@@ -1,4 +1,5 @@
 import { minorUnitsOf } from "./currencies";
+import { saidWords } from "./drafts";
 import type { Item, Money } from "./types";
 
 /**
@@ -234,6 +235,65 @@ export interface QuoteLine {
 
 export function sumLines(lines: readonly QuoteLine[], currency: string): Money {
   return { value: lines.reduce((total, l) => total + l.quantity * l.price.value, 0), currency };
+}
+
+/** A line of an order or a quote, as its form holds it. */
+export interface LineDraft {
+  readonly id: number;
+  readonly name: string;
+  readonly quantity: string;
+  readonly price: string;
+  /** The catalogue product the line is, when it is one: kept as the line changes. */
+  readonly productId?: string;
+  readonly sku?: string;
+  /** Which of the order's lines it is, 0 for the first: what the customer chose on it stays. */
+  readonly line?: number;
+  /** What the customer chose on it and their note, beside its name: "Large “no onions”". */
+  readonly said?: string;
+}
+
+/** The lines the business changes, as they stand: what we suggested and they have not answered, else the order. */
+export function lineDrafts(item: Item): LineDraft[] {
+  if (item.type !== "order") return [];
+  return (item.payload.proposed ?? item.payload).orderedItem.map((l, i) => {
+    const said = saidWords(l);
+    return {
+      id: 1_000 + i,
+      name: l.name,
+      quantity: String(l.quantity),
+      price: moneyMajor(l.price),
+      ...(l.productId ? { productId: l.productId } : {}),
+      ...(l.sku ? { sku: l.sku } : {}),
+      line: i,
+      ...(said ? { said } : {}),
+    };
+  });
+}
+
+/** The lines as `propose` and `propose_change` take them, or what is wrong with one. A line with no name is dropped. */
+export function changedLines(
+  lines: readonly LineDraft[],
+  currency: string,
+): { readonly ok: true; readonly lines: QuoteLine[] } | { readonly ok: false; readonly problem: string } {
+  const out: QuoteLine[] = [];
+  for (const l of lines.filter((x) => x.name.trim())) {
+    const quantity = Number(l.quantity);
+    const price = parseMoney(l.price, currency);
+    if (!Number.isInteger(quantity) || quantity < 1 || !price) {
+      return { ok: false, problem: `Line “${l.name}” needs a whole quantity and a price.` };
+    }
+    const it = {
+      ...(l.productId ? { productId: l.productId } : {}),
+      ...(l.sku ? { sku: l.sku } : {}),
+      name: l.name.trim(),
+      quantity,
+      price,
+      ...(l.line !== undefined ? { line: l.line } : {}),
+    };
+    out.push(it);
+  }
+  if (out.length === 0) return { ok: false, problem: "Keep at least one line; to say no, decline instead." };
+  return { ok: true, lines: out };
 }
 
 /**

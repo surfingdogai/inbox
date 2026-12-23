@@ -16,11 +16,14 @@ export function DraftCard({
   itemId,
   draft,
   tz,
+  extras,
   onDone,
 }: {
   itemId: string;
   draft: DraftView;
   tz: string | undefined;
+  /** What an order's total holds beyond its lines (`orderExtras`). */
+  extras?: string;
   onDone: (text: string) => void;
 }) {
   const { send, drop } = useDraft(itemId);
@@ -32,7 +35,7 @@ export function DraftCard({
         <FilePenLine className="icon-xs" aria-hidden="true" /> A draft waits for you
       </div>
       <p>
-        {byWord(draft.by, draft.by.kind)} would offer: <b>{termsLine(draft.terms, tz) || "an offer"}</b>.{" "}
+        {byWord(draft.by, draft.by.kind)} would offer: <b>{termsLine(draft.terms, tz, extras) || "an offer"}</b>.{" "}
         {notSentWords(draft.breaches)}
       </p>
       {/* Everything else the customer would read, and its own words to them in full: "as it is" means all of it. */}

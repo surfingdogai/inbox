@@ -69,6 +69,7 @@ import {
   pricingForItem,
   withBreach,
 } from "./limits";
+import { type ChangedLine, extrasOf, keepChoices, withLines } from "./lines";
 import { inRequestState, isAutomation, legacyRows, NEGOTIATES, planOffers, requestExpiry, sideOf } from "./offers";
 import {
   assertBusinessPriced,
@@ -382,6 +383,23 @@ async function attempt_(
   // Money that moved is recorded by the payment provider, the owner, or a system the owner gave
   // `money:write`: never the owner's AI (Q2), never another system's key without it (C9).
   if (assistant || !holdsMoney(caller)) assertNoMoney(t.event, data, assistant);
+  // The lines the business changes keep what the customer chose on them: never its to drop in silence.
+  let changedFrom: readonly (number | undefined)[] | undefined;
+  if (item.type === "order" && data.orderedItem && (t.event === "propose" || t.event === "propose_change")) {
+    const kept = keepChoices(
+      item.payload.proposed?.orderedItem ?? item.payload.orderedItem,
+      data.orderedItem as ChangedLine[],
+    );
+    if (kept.problems.length) {
+      throw new WriteError(
+        "invalid_input",
+        `The changes are not complete: ${kept.problems.map((p) => `${p.path} ${p.message}`).join("; ")}`,
+        { fields: kept.problems },
+      );
+    }
+    data.orderedItem = kept.lines;
+    changedFrom = kept.from;
+  }
   // Changes to an order are made whole: one currency, a total worked out here, a validity to come.
   // Their prices, when automation sets them, are judged against the owner's limits below.
   if (item.type === "order" && t.event === "propose")
@@ -1003,7 +1021,7 @@ async function attempt_(
       caller,
       item,
       t,
-      input: data,
+      input: changedFrom ? { ...data, orderedItem: withLines(data.orderedItem, changedFrom) } : data,
       terms: offeredTerms(item, t, payload),
       breaches: judged.breaches,
       now,
@@ -1890,17 +1908,6 @@ function lateChange(
  * currency, their total worked out here, a validity still to come. What automation prices is judged
  * against the owner's limits (`write/limits.ts`), not here.
  */
-/**
- * What an order for a time adds beyond its lines (ADR-040): its delivery fee and the customer's tip, in
- * the order's currency. Changes the business suggests keep them: the total is the lines and these.
- */
-function extrasOf(p: PayloadOf<"order">): number {
-  const currency = p.totalPrice.currency;
-  const fee = p.fulfil?.fee?.currency === currency ? p.fulfil.fee.value : 0;
-  const tip = p.tip?.amount?.currency === currency ? p.tip.amount.value : 0;
-  return fee + tip;
-}
-
 function proposeOrder(data: Record<string, unknown>, now: number, extras = 0): void {
   const lines = data.orderedItem as {
     productId?: string;
@@ -2043,7 +2050,9 @@ function applyOrderCounter(payload: Record<string, unknown>, data: Record<string
       message: "keep at least one line; to say no, decline instead",
     });
   }
-  const total = kept.reduce((sum, l) => sum + l.price.value * l.quantity, 0);
+  // The delivery fee and the tip stay on it, as on the changes it answers.
+  const extras = extrasOf(payload as PayloadOf<"order">);
+  const total = kept.reduce((sum, l) => sum + l.price.value * l.quantity, 0) + extras;
   if (!Number.isSafeInteger(total)) problems.push({ path: "input.lines", problem: "invalid", message: "too large" });
   if (problems.length) {
     throw new WriteError(
@@ -2057,7 +2066,7 @@ function applyOrderCounter(payload: Record<string, unknown>, data: Record<string
   payload.orderedItem = kept;
   payload.totalPrice = { value: total, currency: p.totalPrice.currency };
   // What stays a price we chose for them keeps its notice; a price of their own carries none.
-  const personalised = orderPersonalised(kept, (p as { personalised?: { says?: string } }).personalised?.says);
+  const personalised = orderPersonalised(kept, (p as { personalised?: { says?: string } }).personalised?.says, extras);
   if (personalised) payload.personalised = personalised;
   else delete payload.personalised;
   const delivery = p.delivery ?? (payload.delivery as { method: string; when?: string } | undefined);
@@ -2467,7 +2476,8 @@ async function planChange(
   }
   const currency = p.totalPrice.currency.toUpperCase();
   const problems: FieldProblem[] = [];
-  let total = 0;
+  // The delivery fee and the tip stay what they were: a change is of the lines and the date.
+  let total = extrasOf(p);
   lines.forEach((l, i) => {
     if (l.price.currency.toUpperCase() !== currency) {
       problems.push({

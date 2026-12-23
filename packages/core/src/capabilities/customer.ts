@@ -13,6 +13,7 @@ import {
   type Audience,
   customerSees,
   customerState,
+  lineWords,
   nextActions,
   offerSummary,
   orderLinesText,
@@ -24,7 +25,7 @@ import {
 } from "../customer/describe";
 import { DISCLOSURE, privacyPage } from "../customer/disclosure";
 import { dateText, dayText, localDate, moneyIn, shortRef, timeText, whenText, zoneName } from "../customer/format";
-import { customerLang, langFromHeader } from "../customer/lang";
+import { type CustomerLang, customerLang, langFromHeader } from "../customer/lang";
 import {
   detailsSha,
   type LinkAction,
@@ -63,7 +64,7 @@ import {
 import { collectCarried } from "../identity/carried";
 import { localStanding } from "../identity/context";
 import { stopNetworks } from "../identity/stops";
-import { fulfilWords } from "../kitchen/order";
+import { extraRows, fulfilWords } from "../kitchen/order";
 import { tableWords } from "../kitchen/tables";
 import { kitchenWords } from "../kitchen/words";
 import { contractLawOf, type Law, lawOf } from "../negotiation/holidays";
@@ -2084,10 +2085,7 @@ export class CustomerDoors {
       if (!p) return this.plain(ctx, 409, words.offerChanged);
       const until = o.payload.offer?.by === "business" ? o.payload.offer.validThrough : undefined;
       const rows = [
-        ...p.orderedItem.map((l) => ({
-          label: `${l.quantity} × ${l.name}`,
-          value: moneyIn({ value: l.price.value * l.quantity, currency: l.price.currency }, lang),
-        })),
+        ...orderRows(o.payload, p.orderedItem, lang),
         { label: words.rows.total, value: moneyIn(p.totalPrice, lang) },
         ...(p.delivery?.when ? [{ label: words.rows.delivery, value: whenText(p.delivery.when, tz, lang) }] : []),
         ...(until ? [{ label: words.rows.answerBy, value: whenText(until, tz, lang) }] : []),
@@ -2170,10 +2168,7 @@ export class CustomerDoors {
               ...(terms.totalPrice ? [{ label: words.rows.price, value: moneyIn(terms.totalPrice, lang) }] : []),
             ]
           : [
-              ...(terms.lines ?? []).map((l) => ({
-                label: `${l.quantity} × ${l.name}`,
-                value: moneyIn({ value: l.price.value * l.quantity, currency: l.price.currency }, lang),
-              })),
+              ...(item.type === "order" ? orderRows(item.payload, item.payload.change?.orderedItem ?? [], lang) : []),
               ...(terms.totalPrice ? [{ label: words.rows.total, value: moneyIn(terms.totalPrice, lang) }] : []),
               ...(terms.delivery?.when
                 ? [{ label: words.rows.delivery, value: whenText(terms.delivery.when, tz, lang) }]
@@ -2711,6 +2706,24 @@ function changePassedOn(item: Item, a: Audience): string {
 
 function status(item: Item, audience: Audience): string {
   return viewFor(item, "customer_human", undefined, undefined, audience).human;
+}
+
+/**
+ * An order's lines as rows, each with its choices and its note, then the delivery fee and the tip it keeps:
+ * together they are the total beside them.
+ */
+function orderRows(
+  payload: PayloadOf<"order">,
+  lines: PayloadOf<"order">["orderedItem"],
+  lang: CustomerLang,
+): { readonly label: string; readonly value: string }[] {
+  return [
+    ...lines.map((l) => ({
+      label: lineWords(l),
+      value: moneyIn({ value: l.price.value * l.quantity, currency: l.price.currency }, lang),
+    })),
+    ...extraRows(payload, lang).map((r) => ({ label: r.label, value: moneyIn(r.amount, lang) })),
+  ];
 }
 
 function textarea(name: string, label: string, required: boolean, maxLength: number): PageField {

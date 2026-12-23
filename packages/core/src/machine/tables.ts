@@ -86,6 +86,16 @@ const proposedLine = z.object({
   name: z.string().min(1).max(200),
   quantity: z.number().int().min(1),
   price: moneySchema,
+  /** The line it changes keeps what the customer chose (`write/lines.ts`); left out, the same product's line does. */
+  line: z
+    .number()
+    .int()
+    .min(0)
+    .max(199)
+    .optional()
+    .describe(
+      "Which line it changes, 0 for the first: of the changes the customer has not answered yet, else of the order. What the customer chose on it (size, extras) and their note stay. Needed when two lines are for one product; a line without it that matches none is new.",
+    ),
 });
 /**
  * The changes the business suggests to an order (ADR-018 §3.2): its lines as they would be (a

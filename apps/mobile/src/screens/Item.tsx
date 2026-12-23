@@ -2,7 +2,14 @@ import { App as CapApp } from "@capacitor/app";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Linked } from "../../../inbox/client/src/components/Linked";
 import { majorText, parseMoney } from "../../../inbox/client/src/lib/actions";
-import { type DraftView, draftDetails, notSentWords, termsLine } from "../../../inbox/client/src/lib/drafts";
+import {
+  type DraftView,
+  draftDetails,
+  notSentWords,
+  orderExtras,
+  saidWords,
+  termsLine,
+} from "../../../inbox/client/src/lib/drafts";
 import {
   byWord,
   capitalise,
@@ -497,6 +504,7 @@ export function Item({
           <DraftCard
             draft={detail.draft}
             tz={tz}
+            extras={orderExtras(item).words}
             busy={busy}
             onSend={(d) => (d.terms.notes?.trim() ? setReview(d) : press({ kind: "draft", draftId: d.id }))}
             onDrop={(d) => void dropDraft(d)}
@@ -625,6 +633,7 @@ export function Item({
         <DraftReview
           draft={review}
           tz={tz}
+          extras={orderExtras(item).words}
           busy={busy}
           onClose={() => setReview(null)}
           onSend={(d) => {
@@ -766,7 +775,9 @@ function Facts({ detail, tz }: { detail: ItemDetail; tz: string | undefined }) {
     ]);
     if (item.payload.partySize && item.payload.partySize > 1) rows.push(["People", String(item.payload.partySize)]);
   } else if (item.type === "order") {
-    for (const l of item.payload.orderedItem.slice(0, 4)) rows.push([`${l.quantity} ×`, l.name]);
+    for (const l of item.payload.orderedItem.slice(0, 4)) {
+      rows.push([`${l.quantity} ×`, [l.name, saidWords(l)].filter(Boolean).join(" · ")]);
+    }
     if (item.payload.orderedItem.length > 4) rows.push(["", `and ${item.payload.orderedItem.length - 4} more`]);
     rows.push(["Total", money(item.payload.totalPrice)]);
     const d = item.payload.delivery;
@@ -842,6 +853,8 @@ function Confirm(p: { title: string; text: string; yes: string; busy: boolean; o
 export function DraftCard(p: {
   draft: DraftView;
   tz: string | undefined;
+  /** What an order's total holds beyond its lines (`orderExtras`). */
+  extras?: string;
   busy: boolean;
   onSend: (d: DraftView) => void;
   onDrop: (d: DraftView) => void;
@@ -853,7 +866,7 @@ export function DraftCard(p: {
     <section className="drafted" aria-label="A drafted offer">
       <div className="drafted-head">A draft waits for you</div>
       <p>
-        {capitalise(byWord(d.by, d.by.kind))} would offer <b>{termsLine(d.terms, p.tz) || "an offer"}</b>.
+        {capitalise(byWord(d.by, d.by.kind))} would offer <b>{termsLine(d.terms, p.tz, p.extras) || "an offer"}</b>.
         {` ${notSentWords(d.breaches)}`}
       </p>
       {details.length > 0 && (
@@ -902,6 +915,8 @@ function useSheetFocus(): (el: HTMLHeadingElement | null) => void {
 function DraftReview(p: {
   draft: DraftView;
   tz: string | undefined;
+  /** What an order's total holds beyond its lines (`orderExtras`). */
+  extras?: string;
   busy: boolean;
   onClose: () => void;
   onSend: (d: DraftView) => void;
@@ -923,7 +938,7 @@ function DraftReview(p: {
           </button>
         </div>
         <p className="sub" style={{ margin: 0 }}>
-          {capitalise(byWord(d.by, d.by.kind))} would offer <b>{termsLine(d.terms, p.tz) || "an offer"}</b>.
+          {capitalise(byWord(d.by, d.by.kind))} would offer <b>{termsLine(d.terms, p.tz, p.extras) || "an offer"}</b>.
         </p>
         {draftDetails(d.terms, p.tz, d.created_at).length > 0 && (
           <ul className="drafted-terms">

@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   actionNote,
+  changedLines,
   inputKindFor,
   isoToLocal,
+  type LineDraft,
   lateCloseNote,
+  lineDrafts,
   localToIso,
   moneyMajor,
   networkNote,
@@ -232,6 +235,58 @@ describe("client actions", () => {
     expect(Date.parse(localToIso(local) ?? "")).toBe(Date.parse("2026-09-23T13:00:00Z"));
     expect(localToIso("")).toBeUndefined();
     expect(isoToLocal(undefined)).toBe("");
+  });
+});
+
+describe("an order's lines, changed in the owner's form", () => {
+  const EUR = (value: number) => ({ value, currency: "EUR" });
+  const line = (price: number, extra: Record<string, unknown> = {}) => ({
+    productId: "p1",
+    sku: "PZ-1",
+    name: "Pizza",
+    quantity: 1,
+    price: EUR(price),
+    ...extra,
+  });
+  const order = {
+    type: "order",
+    payload: {
+      totalPrice: EUR(2700),
+      orderedItem: [
+        line(1500, { options: [{ groupId: "size", choiceId: "l", name: "Large" }], note: "no onions" }),
+        line(1200),
+      ],
+    },
+  } as unknown as Item;
+
+  it("say which line they change, and show what the customer chose on it", () => {
+    const [large, small] = lineDrafts(order);
+    expect(large).toMatchObject({ line: 0, said: "Large “no onions”", price: "15.00" });
+    expect(small).toMatchObject({ line: 1, price: "12.00" });
+    expect(small).not.toHaveProperty("said");
+    // The small one goes, the large one is two, and there is one more thing.
+    const cola = { id: 1, name: "Cola", quantity: "1", price: "2.50" };
+    expect(changedLines([{ ...(large as LineDraft), quantity: "2" }, cola], "EUR")).toEqual({
+      ok: true,
+      lines: [
+        { productId: "p1", sku: "PZ-1", name: "Pizza", quantity: 2, price: EUR(1500), line: 0 },
+        { name: "Cola", quantity: 1, price: EUR(250) },
+      ],
+    });
+  });
+
+  it("start from what we suggested, while the customer has not answered it", () => {
+    const proposed = { ...order, payload: { ...order.payload, proposed: { orderedItem: [line(1400)] } } } as Item;
+    expect(lineDrafts(proposed).map((l) => [l.line, l.price])).toEqual([[0, "14.00"]]);
+  });
+
+  it("say what is missing on a line, and that an order keeps at least one", () => {
+    const [large] = lineDrafts(order);
+    expect(changedLines([{ ...(large as LineDraft), quantity: "0" }], "EUR")).toEqual({
+      ok: false,
+      problem: "Line “Pizza” needs a whole quantity and a price.",
+    });
+    expect(changedLines([{ ...(large as LineDraft), name: " " }], "EUR").ok).toBe(false);
   });
 });
 

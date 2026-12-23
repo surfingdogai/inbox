@@ -4,6 +4,7 @@ import { ArrowLeft, BadgeCheck, Bot, Check, Copy, UserRound } from "lucide-react
 import { useEffect, useRef, useState } from "react";
 import { orderActions, stayActions, tonesFor, waitingLine } from "../lib/actions";
 import { problemOf } from "../lib/api";
+import { orderExtras } from "../lib/drafts";
 import {
   channelWord,
   currencyOf,
@@ -270,6 +271,7 @@ export function ItemDetailView({
             itemId={item.id}
             draft={query.data.draft}
             tz={tz}
+            extras={orderExtras(item).words}
             onDone={(text) => setNotice({ tone: "success", text })}
           />
         )}
