@@ -302,6 +302,16 @@ describe("before it installs anything", { timeout: 60_000 }, () => {
     expect(calls(s)).not.toContain("docker-ce");
   });
 
+  it("warns when the disk is nearly full, and goes on", async () => {
+    s = server();
+    s.set("dns", "203.0.113.7 inbox.example.com\n");
+    s.set("free-mb", "600");
+    const r = await s.run(INSTALLER, [...FIRST, s.dir]);
+    expect(r.err).toContain(`Only 600 MB free on the disk for ${s.dir}; the images and the data want 1 GB or more.`);
+    expect(r.code).toBe(0);
+    expect(existsSync(path.join(s.dir, ".env"))).toBe(true);
+  });
+
   it("goes on through NAT when the token comes back from the public address", async () => {
     s = server();
     s.set("dns", "198.51.100.1 inbox.example.com\n");

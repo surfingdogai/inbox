@@ -126,6 +126,8 @@ export function server(): Server {
 2: eth0    inet $(cat "$STUB_STATE/ip" 2>/dev/null || echo 203.0.113.7)/24 brd 203.0.113.255 scope global eth0\\       valid_lft forever
 EOF`,
     ss: `cat "$STUB_STATE/ss" 2>/dev/null; exit 0`,
+    // The room on the disk, in MB: 40 GB unless a test says otherwise, whatever this machine has left.
+    df: `printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\\n/dev/vda1 0 0 %s 0%% /\\n' "$(($(cat "$STUB_STATE/free-mb" 2>/dev/null || echo 40960) * 1024))"`,
     // A release's files come from $STUB_STATE/release-<version>/ when a test puts them there.
     curl: `case "$*" in
   *releases/latest*) [ -f "$STUB_STATE/no-release" ] && exit 22; printf 'HTTP/2 302\\r\\nlocation: https://github.com/surfingdogai/inbox/releases/tag/v%s\\r\\n\\r\\n' "$(cat "$STUB_STATE/latest" 2>/dev/null || echo 0.2.0)" ;;
