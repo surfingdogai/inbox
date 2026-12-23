@@ -12,6 +12,7 @@ import { HOSTED_LLMS, HOSTED_OWNERSHIP } from "./src/lib/hosted.ts";
 import { hostedPilotMarkdown } from "./src/lib/hosted-markdown.ts";
 import { alternates, pageAt } from "./src/lib/i18n.ts";
 import { freeToolsLlms } from "./src/lib/local.ts";
+import { placesSitemap } from "./src/lib/places-sitemap.ts";
 import { topicAlternates, topicAt } from "./src/lib/topics.ts";
 
 const GITHUB = "https://github.com/surfingdogai/inbox";
@@ -20,7 +21,8 @@ const GITHUB = "https://github.com/surfingdogai/inbox";
  * The network's own sitemap: the checker, the leaderboards and the result pages it serves on this
  * address. robots.txt names it, and the sitemap index lists it beside this site's pages; the result
  * pages past its first 40,000 run on in NETWORK_SITEMAP_PARTS, 50,000 a file (the network's
- * discovery.go, sitemapParts).
+ * discovery.go, sitemapParts). Its lists by town and kind have one more, named only while the network
+ * serves it (src/lib/places-sitemap.ts).
  */
 const NETWORK_SITEMAP = "https://surfingdog.ai/sitemap-checks.xml";
 const NETWORK_SITEMAP_PARTS = [2, 3, 4].map((n) => `https://surfingdog.ai/sitemap-checks-${n}.xml`);
@@ -58,6 +60,7 @@ export default defineConfig({
         return item;
       },
     }),
+    placesSitemap(),
     starlight({
       title: "Surfing Dog Inbox",
       // The 404 page is src/pages/404.astro, outside the docs collection, so llms-full.txt and
