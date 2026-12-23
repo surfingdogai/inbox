@@ -100,6 +100,23 @@ export function keepChoices(
   return { lines, from, problems };
 }
 
+/**
+ * Lines that go back to the customer on the terms they asked for (their request, or a change of theirs, taken late), as
+ * `propose` and `propose_change` take them: each says which of the order's lines it is, so a dish it holds twice, chosen
+ * differently, is not asked about nor taken for the other. A change may have dropped a line and moved the rest up, so
+ * each is found by what it is and what was chosen on it, and no line of the order is found twice.
+ */
+export function asAsked(order: readonly OrderLine[], lines: readonly OrderLine[]): ChangedLine[] {
+  const asked = (l: OrderLine) => JSON.stringify([l.productId, l.sku, l.name, saidOf(l)]);
+  const taken = new Set<number>();
+  return lines.map(({ customerStatedPrice: _stated, ...l }) => {
+    const line = order.findIndex((it, n) => !taken.has(n) && asked(it) === asked(l));
+    if (line === -1) return l;
+    taken.add(line);
+    return { ...l, line };
+  });
+}
+
 /** The lines as `propose` and `propose_change` take them, each saying which one it changes. */
 export function withLines(lines: unknown, from: readonly (number | undefined)[]): unknown {
   if (!Array.isArray(lines)) return lines;

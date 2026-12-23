@@ -20,8 +20,8 @@ import {
   type ReturnTerms,
 } from "../domain/types";
 import { ulid } from "../ids";
-import { assertKitchenClears } from "../kitchen/guard";
-import { overCapClaims } from "../kitchen/order";
+import { assertKitchenClears, assertKitchenClearsOffer } from "../kitchen/guard";
+import { asksAPerson, movedOrder, movesTo, overCapClaims, remarkedOrder } from "../kitchen/order";
 import { posCancelStatements, posPushStatements } from "../kitchen/pos";
 import { resolveTransition, type Transition } from "../machine/machine";
 import { outcomeOf } from "../machine/outcomes";
@@ -69,7 +69,7 @@ import {
   pricingForItem,
   withBreach,
 } from "./limits";
-import { type ChangedLine, extrasOf, keepChoices, withLines } from "./lines";
+import { asAsked, type ChangedLine, extrasOf, keepChoices, withLines } from "./lines";
 import { inRequestState, isAutomation, legacyRows, NEGOTIATES, planOffers, requestExpiry, sideOf } from "./offers";
 import {
   assertBusinessPriced,
@@ -78,7 +78,6 @@ import {
   linePricing,
   orderPersonalised,
   type PricingFor,
-  type StockLine,
   sameMoney,
 } from "./pricing";
 import {
@@ -330,7 +329,8 @@ async function attempt_(
   // An order the kitchen marked for a person (ADR-040: an allergen nobody confirmed, more than was set
   // aside, made to order, a kitchen that accepts by hand), and a table no covers were set aside for, are a
   // person's to say yes to: never a rule's, the owner's AI's or another system's key, whatever it holds.
-  if (!isPerson(caller)) await assertKitchenClears(db, item, input.event);
+  // The customer's yes to what we suggested for one is the second of two: only a person could suggest it.
+  if (!isPerson(caller) && !isCustomer(caller)) await assertKitchenClears(db, item, input.event);
   if (isAutomation(caller)) {
     const open = openOf(rows);
     // What we proposed binds us until the customer answers or it lapses (ADR-018 §1, §2): the owner's
@@ -452,24 +452,52 @@ async function attempt_(
   }
   if (effects.has("apply_change")) applyChange(item.type, payload);
   if (t.change && t.offer === "keep") delete payload.change;
+  // Other lines became the order's own above: the kitchen's mark is of the dishes it holds now.
+  if (
+    item.type === "order" &&
+    (effects.has("apply_offer") || effects.has("apply_counter") || effects.has("apply_change"))
+  ) {
+    const kitchen = await remarkedOrder(db, payload as PayloadOf<"order">);
+    if (kitchen) payload.kitchen = kitchen;
+  }
+  // Another day became the order's own above: an order for a time moves with it in the kitchen, with its places.
+  const newTime =
+    item.type === "order" ? movesTo(item.payload, payload.delivery as { when?: string } | undefined) : null;
+  const moved =
+    newTime === null
+      ? undefined
+      : await movedOrder(db, { id: item.id, payload: payload as PayloadOf<"order"> }, newTime, {
+          agreed: !effects.has("apply_counter"),
+        });
+  if (moved) Object.assign(payload, moved.payload);
   // Nor offers what it may not take (`in_stock` above): the customer's yes to what we offer binds us,
   // with nobody at the business looking, so lines for a product off sale or past its counted stock
   // are a person's to send.
-  if (automation && item.type === "order" && (t.event === "propose" || t.event === "propose_change")) {
-    const offered = (payload[t.change ? "change" : "proposed"] as { orderedItem?: StockLine[] } | undefined)
-      ?.orderedItem;
-    if (await heldForStock(db, item, t.event, offered)) {
-      throw new WriteError(
-        "guard_failed",
-        "This offers a product we no longer sell, or more than we have in stock, so only the owner can send it. Tell the owner in a note (reply with internal: true) what you would do.",
-        { details: { guard: "in_stock", draft_for_owner: true } },
-      );
-    }
+  const offered =
+    item.type === "order" && (t.event === "propose" || t.event === "propose_change")
+      ? (payload[t.change ? "change" : "proposed"] as Pick<PayloadOf<"order">, "orderedItem"> | undefined)?.orderedItem
+      : undefined;
+  if (automation && offered && (await heldForStock(db, item, t.event, offered))) {
+    throw new WriteError(
+      "guard_failed",
+      "This offers a product we no longer sell, or more than we have in stock, so only the owner can send it. Tell the owner in a note (reply with internal: true) what you would do.",
+      { details: { guard: "in_stock", draft_for_owner: true } },
+    );
+  }
+  // Nor a dish whose allergens nobody confirmed, or one made to order (ADR-040): another system's key neither,
+  // whatever it holds.
+  if (offered && item.type === "order" && !isPerson(caller) && !isCustomer(caller)) {
+    await assertKitchenClearsOffer(db, item, t.event, offered);
   }
   // A stay's own guards and effects (ADR-037): judged here, before anything is written, and written in
   // this transition's batch.
   const stay: StayPlan | undefined =
     item.type === "stay" ? await planStay({ db, caller, item, t, payload, data, settings, now, audience }) : undefined;
+  // What waits for a person now, or no longer: a stay as its plan says, and an order the customer sent back to us holding
+  // what only a person may take, marked as a new one is (ADR-040). One already agreed is not sent back to wait.
+  const needsHuman =
+    stay?.needsHuman ??
+    (effects.has("apply_counter") && asksAPerson((payload as PayloadOf<"order">).kitchen) ? true : undefined);
   // What automation offers, as it would go to the customer, against the owner's limits (ADR-018 §4):
   // its catalogue lines at this customer's price on the way. Outside them it is a draft for a person,
   // written once the checks every offer passes have passed.
@@ -1100,7 +1128,7 @@ async function attempt_(
     state: t.to,
     version: seq,
     payload,
-    ...(stay?.needsHuman !== undefined ? { flags: { ...item.flags, needsHuman: stay.needsHuman } } : {}),
+    ...(needsHuman !== undefined ? { flags: { ...item.flags, needsHuman } } : {}),
     updatedAt: new Date(now).toISOString(),
     closedAt: closedAt === null ? null : new Date(closedAt).toISOString(),
   } as Item;
@@ -1241,11 +1269,11 @@ async function attempt_(
           method: "run",
         },
   );
-  // A stay that waits for a person now, or no longer (ADR-037): its flag, in the same batch.
-  if (stay?.needsHuman !== undefined) {
+  // What waits for a person now, or no longer (above): its flag, in the same batch.
+  if (needsHuman !== undefined) {
     statements.push({
       sql: "UPDATE items SET flags = json_set(COALESCE(flags, '{}'), '$.needsHuman', json(?)) WHERE id = ? AND version = ?",
-      params: [stay.needsHuman ? "true" : "false", item.id, seq],
+      params: [needsHuman ? "true" : "false", item.id, seq],
       method: "run",
     });
   }
@@ -1283,6 +1311,7 @@ async function attempt_(
     statements.push(releaseStatement(item.id));
     statements.push(...claimStatements(claimPlan.resourceKey, item.id, claimPlan.claims));
   }
+  if (moved) statements.push(...moved.statements);
   const note = typeof data.note === "string" && data.note.trim() ? data.note.trim() : undefined;
   /** A person records the customer's yes to our own change: how they agreed is the business's own record. */
   const yesHeard = t.event === "accept_change" && !isCustomer(caller) && openOf(rows)?.by === "business";
@@ -1410,8 +1439,9 @@ async function attempt_(
   // An order the business accepted goes into its till, when one is connected (ADR-040): at once when
   // it is paid at the handover, once paid when its pay link is on its way, so the till never takes an
   // order paid by link as one to pay at the door, nor makes one whose link is still open.
-  // A person who accepts an order over a daily cap gives it what was left of the cap (ADR-040).
-  if (item.type === "order" && t.to === "accepted" && item.state !== "accepted") {
+  // A person who accepts an order over a daily cap gives it what was left of the cap (ADR-040); one that moved to
+  // another day as it was accepted has taken what that day had left.
+  if (item.type === "order" && t.to === "accepted" && item.state !== "accepted" && !moved) {
     statements.push(...(await overCapClaims(db, item, now)));
   }
   if (item.type === "order" && t.to === "accepted" && item.state !== "accepted" && !linkWait) {
@@ -1842,7 +1872,7 @@ function lateTake(
     return {
       event: "propose",
       input: {
-        orderedItem: p.orderedItem.map(({ customerStatedPrice: _stated, ...line }) => line),
+        orderedItem: asAsked(p.orderedItem, p.orderedItem),
         ...(p.delivery ? { delivery: p.delivery } : {}),
         ...note,
       },
@@ -1886,7 +1916,7 @@ function lateChange(
     return {
       event: "propose_change",
       input: {
-        orderedItem: c.orderedItem.map(({ customerStatedPrice: _stated, ...line }) => line),
+        orderedItem: asAsked(item.payload.orderedItem, c.orderedItem),
         ...(c.delivery ? { delivery: c.delivery } : {}),
         ...note,
       },
@@ -2481,6 +2511,10 @@ async function planChange(
     }
     total += l.price.value * l.quantity;
   });
+  // With the lines as they are it is of the date alone, which moves no money: the total is the one agreed, for an order
+  // that holds its fee or its tip beside its total too.
+  const linesOf = (orderedItem: typeof lines) => JSON.stringify(orderRequestTerms({ ...p, orderedItem }).lines);
+  if (linesOf(lines) === linesOf(current)) total = p.totalPrice.value;
   if (!Number.isSafeInteger(total))
     problems.push({ path: "input.orderedItem", problem: "invalid", message: "too large" });
   if (problems.length) {

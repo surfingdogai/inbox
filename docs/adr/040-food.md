@@ -76,7 +76,10 @@ Allergens are never inferred.
   touches what they speak for makes them `unconfirmed` again.
 - **Unconfirmed is "ask the business"**: that is what agents are told, in the customer's language, and
   never that a dish is free from anything. An order with an unconfirmed dish waits for a person on every
-  door (`payload.kitchen.hold` names it; the guard refuses a rule's or a key's accept: `kitchen`).
+  door (`payload.kitchen.hold` names it; the guard refuses a rule's or a key's accept: `kitchen`). Nor
+  does a rule or a key suggest changes to an order that waits for a person, or offer such a dish, or one
+  made to order, in a suggestion or a change: the customer's yes to it closes the order, with nobody at
+  the business looking. When other lines become the order's, its mark is worked out again.
 
 ### 3. Orders for a time
 
@@ -95,6 +98,9 @@ Allergens are never inferred.
 - **Instant only inside the caps**: an order is marked `instant` only when its slot had room, each dish
   was within its cap, every allergen was confirmed, nothing is made to order, and the kitchen accepts at
   once. Everything else is a request for a person (`payload.kitchen` with its holds).
+- **Another day agreed moves the order in the kitchen**: its slot is the new time, and it gives back the
+  places it held and takes what the new day has left. A day the customer only asks for takes all it needs
+  or none, and then waits for a person.
 - Notice, the days a dish is made and its blackout dates are checked against the slot. A daypart may run
   past midnight (22:00 to 02:00: its days from 22:00, and the mornings after until 02:00). **Made to
   order** is on request and is the `personalised` exception to withdrawal (ADR-018 §7).

@@ -1,5 +1,5 @@
 import type { Item, Money } from "../domain/types";
-import { fulfilWords } from "../kitchen/order";
+import { fulfilWords, movesTo } from "../kitchen/order";
 import { kitchenWords } from "../kitchen/words";
 import type { Law } from "../negotiation/holidays";
 import {
@@ -1132,10 +1132,14 @@ function orderAs(
   next: Pick<Extract<Item, { type: "order" }>["payload"], "orderedItem" | "totalPrice" | "personalised" | "delivery">,
 ): string[] {
   const { orderedItem, totalPrice, personalised, delivery } = next;
-  const as = { ...item, payload: { ...item.payload, orderedItem, totalPrice, personalised } };
+  const { fulfil } = item.payload;
+  // An order for a time says when with how it is had: another day asked for is told there, in its slot's place.
+  const at = movesTo(item.payload, delivery);
+  const moved = fulfil && at !== null ? { fulfil: { ...fulfil, slot: { start: new Date(at).toISOString() } } } : {};
+  const as = { ...item, payload: { ...item.payload, orderedItem, totalPrice, personalised, ...moved } };
   return [
     ...orderLines({ ...input, unpriced: false }, as),
-    ...(delivery?.when
+    ...(delivery?.when && !fulfil?.slot
       ? [`${copyFor(input.lang).page.rows.delivery}: ${whenText(delivery.when, input.timezone, input.lang)}`]
       : []),
   ];
