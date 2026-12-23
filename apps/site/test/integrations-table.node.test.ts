@@ -252,6 +252,10 @@ describe("the table of integrations", () => {
     expect(mcp.anchored).toBe(true);
     expect(mcp.text).toContain("Tested on 1 November 2026 with Gemini CLI 0.66 and the MCP Inspector 2.13");
     expect(mcp.text).toContain("no Claude model ran yet");
+    // Claude has used this server since, and that is all it says: an inbox, not yet.
+    expect(mcp.text).toContain(
+      "Claude has since called this server's tools, last tried on 27 November 2026, but not an inbox's.",
+    );
     const notes = (slug: string) => ASSISTANTS.find((a) => a.slug === slug)?.notes.join(" ") ?? "";
     expect(notes("gemini")).toContain("Gemini CLI 0.66");
     expect(notes("gemini")).toContain("Custom apps in the Gemini app have not been tried yet.");

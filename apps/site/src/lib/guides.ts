@@ -26,6 +26,9 @@ export const GUIDE_SLUGS = [
 ] as const;
 export type GuideSlug = (typeof GUIDE_SLUGS)[number];
 
+/** When the guides were last read against the check's rules: their structured data and the sitemap say it. */
+export const GUIDES_MODIFIED = "2026-10-11";
+
 /** Anchors other pages link to, each an id a guide's Markdown (or the hub) writes out. */
 export const GUIDE_ANCHORS: Readonly<Record<string, readonly string[]>> = {
   "": ["score"],

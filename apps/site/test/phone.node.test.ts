@@ -91,7 +91,7 @@ describe("the app's screens on the page", () => {
   });
 
   it("say what comes next, without a date", () => {
-    expect(page).toContain("iPhone and Google Play: coming next week.");
+    expect(page).toContain("iPhone and Google Play: not yet.");
     expect(page).not.toContain("iPhone soon");
   });
 });

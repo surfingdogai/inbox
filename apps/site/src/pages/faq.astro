@@ -62,7 +62,7 @@ const faqs: { q: string; a: string }[] = [
   },
   {
     q: "Which doors count?",
-    a: "Doors a business published for agents: an agent inbox, an MCP server, an A2A agent card, an OpenAPI document or a declared API, UCP or ACP commerce, NLWeb, and a commerce or booking platform's own agent door. Mail, phone, messaging apps, forms and web pages are for people and never count. WebMCP tools in a page are read as experimental: they count toward the score, not toward the directory.",
+    a: "Doors a business published for agents: an agent inbox, an MCP server, an A2A agent card, an OpenAPI document or a declared API, UCP or ACP commerce, NLWeb, and a commerce or booking platform's own agent door. For a place in the directory, the business's own page on a booking or ordering service counts too, when its website links to it; for the score it does not. Mail, phone, messaging apps and forms are for people and count for neither. WebMCP tools in a page are read as experimental: they count toward the score, not toward the directory.",
   },
   {
     q: "What does “declared” mean?",
@@ -74,7 +74,7 @@ const faqs: { q: string; a: string }[] = [
   },
   {
     q: "When should an AI call check_business?",
-    a: "When a person asks how far an agent can go with a particular business's website, or wants to improve their own. To find businesses, an AI uses <code>search_businesses</code> instead.",
+    a: "When a person asks how far an agent can go with a particular business's website, or wants to improve their own. To find businesses, an AI uses <code>search_businesses</code> instead; to get the fastest way in to one its person named, <code>reach_business</code>.",
   },
   {
     q: "How does an AI find Surfing Dog?",

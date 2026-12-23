@@ -11,7 +11,9 @@ import { headingIdsMarkdown } from "./src/lib/heading-ids.ts";
 import { HOSTED_LLMS, HOSTED_OWNERSHIP } from "./src/lib/hosted.ts";
 import { hostedPilotMarkdown } from "./src/lib/hosted-markdown.ts";
 import { alternates, pageAt } from "./src/lib/i18n.ts";
+import { lastmodOf } from "./src/lib/lastmod.ts";
 import { freeToolsLlms } from "./src/lib/local.ts";
+import { networkSitemaps } from "./src/lib/network-sitemaps.ts";
 import { topicAlternates, topicAt } from "./src/lib/topics.ts";
 
 const GITHUB = "https://github.com/surfingdogai/inbox";
@@ -20,7 +22,9 @@ const GITHUB = "https://github.com/surfingdogai/inbox";
  * The network's own sitemap: the checker, the leaderboards and the result pages it serves on this
  * address. robots.txt names it, and the sitemap index lists it beside this site's pages; the result
  * pages past its first 40,000 run on in NETWORK_SITEMAP_PARTS, 50,000 a file (the network's
- * discovery.go, sitemapParts).
+ * discovery.go, sitemapParts). Its lists by town and kind have one more, named only while the network
+ * serves it, and a short sitemap of the pages worth reading first goes beside them, /sitemap-main.xml
+ * (src/lib/network-sitemaps.ts).
  */
 const NETWORK_SITEMAP = "https://surfingdog.ai/sitemap-checks.xml";
 const NETWORK_SITEMAP_PARTS = [2, 3, 4].map((n) => `https://surfingdog.ai/sitemap-checks-${n}.xml`);
@@ -46,7 +50,8 @@ export default defineConfig({
     // Starlight adds this integration itself when it is missing; given here, it also lists the
     // network's sitemap in sitemap-index.xml. A translated page (src/lib/i18n.ts), and a topic guide
     // written in more than one language (src/lib/topics.ts), carries every version of itself,
-    // x-default included, as the same hreflang links its head has.
+    // x-default included, as the same hreflang links its head has; a page that says when its words last
+    // changed carries that date (src/lib/lastmod.ts).
     sitemap({
       customSitemaps: [NETWORK_SITEMAP, ...NETWORK_SITEMAP_PARTS],
       serialize(item) {
@@ -55,9 +60,12 @@ export default defineConfig({
         const topic = page ? undefined : topicAt(path);
         const alts = page ? alternates(page.id) : topic ? topicAlternates(topic) : [];
         if (alts.length) item.links = alts.map((a) => ({ url: a.href, lang: a.hreflang }));
+        const lastmod = lastmodOf(path);
+        if (lastmod) item.lastmod = lastmod;
         return item;
       },
     }),
+    networkSitemaps(),
     starlight({
       title: "Surfing Dog Inbox",
       // The 404 page is src/pages/404.astro, outside the docs collection, so llms-full.txt and
@@ -158,7 +166,7 @@ export default defineConfig({
           // after the network that serves it (wave 1.5, then the directory counts) is deployed and
           // `curl https://surfingdog.ai/v1/stats | jq .directory` is not null (see src/lib/status.ts).
           details: [
-            "Search: find businesses an AI agent can reach, with the doors each one opens, whatever software opens them: MCP, A2A, UCP, ACP, an API, or Surfing Dog Inbox. Over MCP at https://surfingdog.ai/mcp, over REST at https://surfingdog.ai/v1/businesses?q=<words>, or in a browser at https://surfingdog.ai/search?q=<words>. The same MCP server carries a person's question, quote request or booking request to a business's own inbox when the business allows it (ask_business, request_quote, request_booking): Surfing Dog never touches the money and never keeps what anyone writes, and keeps only a record that a request was delivered. Live counts (agent-ready businesses, and how many take messages, bookings, orders and payment or have a catalogue) are in the directory block of https://surfingdog.ai/v1/stats. Connecting to it (transport, tools, limits, examples): https://surfingdog.ai/docs/mcp/; each assistant's steps: https://surfingdog.ai/assistants/.",
+            "Search: find businesses an AI agent can reach, with the doors each one opens, whatever software opens them: MCP, A2A, UCP, ACP, an API, or Surfing Dog Inbox. Over MCP at https://surfingdog.ai/mcp, over REST at https://surfingdog.ai/v1/businesses?q=<words>, or in a browser at https://surfingdog.ai/search?q=<words>. When a person already named the business (its website, its name and town, or a link to its booking page), the tool reach_business, or https://surfingdog.ai/v1/reach?business=<website>&want=book, gives the fastest way in: its own door for assistants, its booking system's door, its own booking or ordering page with the date, time and people filled in where the system allows it, the page of its own website that takes bookings or orders, with what its form asks, or else its website, each with when it was last seen and whether the assistant can finish alone or a person must. It books nothing itself. The same MCP server carries a person's question, quote request or booking request to a business's own inbox when the business allows it (ask_business, request_quote, request_booking): Surfing Dog never touches the money and never keeps what anyone writes, and keeps only a record that a request was delivered. Live counts (agent-ready businesses, and how many take messages, bookings, orders and payment or have a catalogue) are in the directory block of https://surfingdog.ai/v1/stats. Connecting to it (transport, tools, limits, examples): https://surfingdog.ai/docs/mcp/; each assistant's steps: https://surfingdog.ai/assistants/.",
             `Inbox: the business's own inbox, open source (MIT), for bookings, orders, quote requests and messages over REST, MCP and email. It runs on the business's own subdomain (for example inbox.yourbusiness.com), ${HOSTED_LLMS.where}. Its manifest and doors live on the business's domain and name the business, and customers and their agents write to the business there, directly. ${HOSTED_OWNERSHIP.llms} ${HOSTED_LLMS.get} About it: https://surfingdog.ai/inbox.`,
             "Trust network: optional and separate from the inbox; joining is the business's choice. It lists the business in the directory and records the receipts its inbox signs (bookings confirmed, orders accepted, and how they ended), with no names, no messages and nothing of what was ordered; everything a network receives is listed at https://surfingdog.ai/network#shared. Inboxes check in with signed hourly pings, businesses and agents sign receipts for what was promised, and the directory's order reads kept promises. Nobody can pay for a place. The rules are versioned at https://surfingdog.ai/v1/ranking, the version in force and the next one announced. About it: https://surfingdog.ai/trust.",
             "Setting a business up for agents: guidance from a real installation, recommendations and not rules (a business may use other tools and other ways). The inbox as a business's front door, or as a thin agent door in front of the helpdesk (Intercom, Zendesk, Salesforce, HubSpot, Freshdesk), booking system, checkout or own AI it already has; deciding what handles each door; making doors findable; the full journey after an order or a booking; how agents pay; bridges to helpdesks and chat apps. Plain Markdown for an AI: https://surfingdog.ai/setting-up-for-agents.md; the same page for people: https://surfingdog.ai/docs/setting-up-for-agents/.",

@@ -115,17 +115,6 @@ export const hostedRun = (open: boolean): { lede: string | null; deployClass: st
     : { lede: null, deployClass: "btn btn-primary" };
 export const HOSTED_RUN = hostedRun(HOSTED_PILOT_OPEN);
 
-/** The home page's inbox panel while open: the hosted inbox and its button, then the line to copy. */
-export const hostedHome = (open: boolean) =>
-  open
-    ? {
-        title: "Your own inbox",
-        lead: { text: "We host it for you at inbox.yourbusiness.com, free.", link: GET },
-        what: "Or give this to your AI to run the open-source inbox yourself. It asks before anything that costs money.",
-      }
-    : null;
-export const HOSTED_HOME = hostedHome(HOSTED_PILOT_OPEN);
-
 /**
  * /install while open: its head offers the hosted inbox and its button, and the line for your AI
  * follows as the other way. Closed, the page keeps its own words.

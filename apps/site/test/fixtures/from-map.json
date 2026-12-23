@@ -1,0 +1,47 @@
+{
+  "businesses": [
+    {
+      "name": "Quillfeather Barbers",
+      "what": "Barber",
+      "where": "Austin, TX, United States",
+      "distance_km": 2,
+      "takes": ["book"],
+      "url": "https://book.example/quillfeather-barbers",
+      "software": "Setmore",
+      "platform": "setmore"
+    },
+    {
+      "name": "Pebblewick Hair and Traditional Hot Towel Shaves of East Austin",
+      "what": "Hair salon",
+      "where": "Austin, TX, United States",
+      "distance_km": 4,
+      "takes": ["book", "order"],
+      "url": "https://pebblewick.example/",
+      "software": "Square Online",
+      "platform": "square-online"
+    },
+    {
+      "name": "Marrowby's Cuts",
+      "what": "Barber",
+      "where": "Round Rock, TX, United States",
+      "distance_km": 27,
+      "takes": ["book"],
+      "url": "https://book.example/marrowbys-cuts",
+      "software": "Acuity Scheduling",
+      "platform": "acuity"
+    },
+    {
+      "name": "Tindlewood Deli",
+      "what": "Restaurant",
+      "where": "Cedar Park, TX, United States",
+      "distance_km": 29,
+      "takes": ["order"],
+      "url": "https://order.example/tindlewood-deli",
+      "software": "ChowNow",
+      "platform": "chownow"
+    }
+  ],
+  "note": "Known from the map only: this network has not read these pages and does not rank them. Open the page before you rely on it.",
+  "source": "© Overture Maps Foundation",
+  "release": "2026-12-16.0"
+}

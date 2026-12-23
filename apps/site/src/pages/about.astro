@@ -23,13 +23,15 @@ const ld = [
 
 const MCP = "https://surfingdog.ai/mcp";
 
-// The tools as tools/list gives them, in three kinds: those that read, the check, and the two a
-// business's own AI writes its listing with.
+// The tools of Search, in three kinds: those that read, the check, and the two a business's own AI
+// writes its listing with; /docs/mcp/ has every tool of the server. Release order: reach_business is
+// named here, in the docs, in llms.txt and beside each assistant's steps, so the site ships only after
+// the network that serves it.
 const tools = [
   {
     kind: "Read",
-    names: ["search_businesses", "get_business", "list_categories", "list_attributes"],
-    note: "Find businesses, read one listing, and the categories and attributes a search can ask for. They change nothing.",
+    names: ["search_businesses", "reach_business", "get_business", "list_categories", "list_attributes"],
+    note: "Find businesses, get the fastest way in to one you name, read one listing, and the categories and attributes a search can ask for. They change nothing.",
   },
   {
     kind: "Check",
@@ -102,7 +104,7 @@ const doors = [
       <p>
         Add Surfing Dog Search to an MCP client as a remote server. There is no sign-in and no key, and everyone gets
         the same answers. Search takes no orders or payments and books nothing itself; each result lists the business's
-        doors.
+        doors. <a href="/docs/mcp/">Every tool is in the docs</a>.
       </p>
       <dl class="connect">
         <div>

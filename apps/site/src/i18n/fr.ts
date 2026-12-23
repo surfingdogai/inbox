@@ -21,6 +21,7 @@ export const fr: Dict = {
     wholeSiteLine: "ce qu'un assistant peut faire avec votre entreprise, et ce qui manque.",
     getInbox: "Obtenez votre boîte de réception pour agents",
     nav: {
+      "For your AI": "Pour votre IA",
       "Check a business": "Vérifier une entreprise",
       "Add your website": "Ajoutez votre site",
       Guides: "Guides",

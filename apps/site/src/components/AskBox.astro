@@ -12,9 +12,11 @@ interface Props {
   /** "lg" on the home page, "md" at the top of /search. */
   size?: "lg" | "md";
   autofocus?: boolean;
+  /** What the empty box says. */
+  placeholder?: string;
 }
 
-const { id, value = "", size = "md", autofocus = false } = Astro.props;
+const { id, value = "", size = "md", autofocus = false, placeholder = "What do you need, and where?" } = Astro.props;
 ---
 
 <form class:list={["ask", `ask-${size}`]} action="/search" method="get" role="search" data-ask>
@@ -34,7 +36,7 @@ const { id, value = "", size = "md", autofocus = false } = Astro.props;
     spellcheck="false"
     maxlength="200"
     enterkeyhint="search"
-    placeholder="Search, or paste a website"
+    placeholder={placeholder}
     autofocus={autofocus}
     required
   />
@@ -105,6 +107,13 @@ const { id, value = "", size = "md", autofocus = false } = Astro.props;
   .ask-input::placeholder {
     color: var(--ink-3);
     opacity: 1;
+  }
+  /* On a phone narrower than 375 px the hint is set smaller, so it is read whole; what is typed keeps 16 px, under which
+     a phone zooms in on the box. */
+  @media (max-width: 374px) {
+    .ask-input::placeholder {
+      font-size: var(--fs-card);
+    }
   }
   .ask-input::-webkit-search-cancel-button {
     display: none;

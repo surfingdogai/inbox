@@ -476,6 +476,8 @@ const COPIES: {
       "| .sd-ask-go svg": ["width", "height"],
       // The network's box is a text field, never a search field with a clear button.
       "| .sd-ask-input::-webkit-search-cancel-button": "rule",
+      // Its hint is a website's address ("yourbusiness.com"), which a narrow phone shows whole at full size.
+      "@media (max-width: 374px) | .sd-ask-input::placeholder": "rule",
     },
   },
   {
