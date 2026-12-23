@@ -1839,6 +1839,7 @@ export class PaymentLinks {
       name: string;
       quantity: number;
       price: Money;
+      line?: number;
     }[];
     readonly shopTotal: Money;
     readonly provider: string;
@@ -1860,8 +1861,9 @@ export class PaymentLinks {
     const lang =
       customerLang(typeof contact?.locale === "string" ? contact.locale : null, facts.languages) === "pt" ? "pt" : "en";
     let charges = held.shopTotal - held.amount;
-    const lines: { productId?: string; sku?: string; name: string; quantity: number; price: Money }[] = [];
-    for (const l of payload.orderedItem) {
+    const lines: { productId?: string; sku?: string; name: string; quantity: number; price: Money; line?: number }[] =
+      [];
+    for (const [i, l] of payload.orderedItem.entries()) {
       const price = l.price as Money | undefined;
       const quantity = Number(l.quantity);
       if (!price || !Number.isInteger(quantity) || quantity < 1) return null;
@@ -1876,6 +1878,8 @@ export class PaymentLinks {
         name: String(l.name ?? "").slice(0, 200) || "Item",
         quantity,
         price: { value: price.value, currency: price.currency },
+        // Which of the order's lines it is, so what was chosen on it stays when another is for the same product.
+        line: i,
       });
     }
     lines.push({

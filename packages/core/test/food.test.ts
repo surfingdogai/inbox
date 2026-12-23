@@ -39,6 +39,7 @@ import { createSecretBox } from "../src/secrets/box";
 import { readSettings } from "../src/settings/schema";
 import { WriteError } from "../src/write/errors";
 import { type Caller, transitionItem } from "../src/write/index";
+import { asAsked } from "../src/write/lines";
 import { withdrawalOf } from "../src/write/returns";
 import { rowToItem } from "../src/write/views";
 import { confirming, makeClient, resetTables } from "./harness";
@@ -865,14 +866,14 @@ const BUSAN_T = Date.parse("2026-11-04T03:00:00Z");
 const KRW = (v: number) => ({ value: v, currency: "KRW" });
 const BUSAN = { lat: 35.1796, lng: 129.0756 };
 
-const crunch = () =>
+const crunch = (kitchen: Record<string, unknown> = {}) =>
   shop({
     name: "Seoul Crunch Chicken",
     currency: "KRW",
     timezone: "Asia/Seoul",
     language: "ko",
     t: BUSAN_T,
-    kitchen: { methods: { pickup: true, delivery: true }, tips: { enabled: true, choices: [0, 5, 10] } },
+    kitchen: { methods: { pickup: true, delivery: true }, tips: { enabled: true, choices: [0, 5, 10] }, ...kitchen },
     area: {
       mode: "anywhere",
       base: { from: "device", point: BUSAN },
@@ -1168,6 +1169,26 @@ describe("tables by covers", () => {
     expect(e.details?.guard).toBe("tables");
     await transitionItem(s.db, person(KYMA_T), { itemId: b.view.item.id, event: "confirm" });
     expect((await itemOf(s.db, b.view.item.id)).state).toBe("confirmed");
+  });
+});
+
+describe("a table no covers were set aside for, at another time a person proposed", () => {
+  it("is confirmed by the customer's yes, as it always was; automation still confirms none", async () => {
+    const s = await kyma(undefined);
+    const b = await s.caps.createBooking(customer(KYMA_T), tableFor(s.table.id, 2, "2026-11-05T17:00:00Z"));
+    const itemId = b.view.item.id;
+    const at = { startTime: "2026-11-05T19:00:00.000Z", endTime: "2026-11-05T20:30:00.000Z" };
+    await transitionItem(s.db, person(KYMA_T), { itemId, event: "propose", input: at });
+    const theirs: Caller = { ...customer(KYMA_T), accessToken: b.accessToken as string };
+    await transitionItem(s.db, theirs, { itemId, event: "accept" });
+    const item = await itemOf(s.db, itemId);
+    expect(item.state).toBe("confirmed");
+    expect(item.payload).toMatchObject(at);
+    const other = await s.caps.createBooking(customer(KYMA_T), tableFor(s.table.id, 2, "2026-11-05T17:00:00Z"));
+    for (const who of [assistant(KYMA_T), integration(KYMA_T)]) {
+      const no = await refused(transitionItem(s.db, who, { itemId: other.view.item.id, event: "confirm" }));
+      expect(no.details).toMatchObject({ guard: "tables", reason: "none_set_aside" });
+    }
   });
 });
 
@@ -1886,9 +1907,13 @@ describe("what customers read, in the business's words (the copy lint)", () => {
 
 describe("a change to an order keeps what the customer chose, the delivery fee and the tip", () => {
   const CHOSEN = { options: [{ groupId: "sauce", choiceId: "hot", name: "매운맛" }], note: "no radish" };
-  /** Two chickens to deliver, one hot with a word for the kitchen and one plain, with a tip. */
-  const ordered = async () => {
-    const s = await crunch();
+  /** Two chickens to deliver (or to collect), one hot with a word for the kitchen and one plain, with a tip. */
+  const ordered = async (
+    method: "delivery" | "pickup" = "delivery",
+    kitchen: Record<string, unknown> = {},
+    more: { readonly menu?: Partial<MenuFields>; readonly payload?: Record<string, unknown> } = {},
+  ) => {
+    const s = await crunch(kitchen);
     const chicken = await dish(s, BUSAN_T, {
       name: "양념 치킨",
       price: 18000,
@@ -1898,10 +1923,11 @@ describe("a change to an order keeps what the customer chose, the delivery fee a
         optionGroups: [
           { id: "sauce", name: "소스", min: 0, max: 1, choices: [{ id: "hot", name: "매운맛", priceDelta: 1000 }] },
         ],
+        ...more.menu,
       },
     });
     const slots = await s.caps.food.listOrderSlots(
-      { date: "2026-11-04", method: "delivery", postal_code: "48058", country: "KR" },
+      { date: "2026-11-04", method, postal_code: "48058", country: "KR" },
       BUSAN_T,
       "en",
     );
@@ -1915,17 +1941,18 @@ describe("a change to an order keeps what the customer chose, the delivery fee a
           }),
           line(chicken.product.id, "치킨", 1, KRW(1)),
         ],
-        { method: "delivery", slot: { start: slots.slots[0]?.start } },
+        { method, slot: { start: slots.slots[0]?.start } },
         {
           shippingAddress: { streetAddress: "Haeundae-ro 1", postalCode: "48058", addressCountry: "KR" },
           tip: { percent: 10 },
+          ...more.payload,
         },
       ),
     );
     const id = made.view.item.id;
     const theirs: Caller = { ...customer(BUSAN_T), accessToken: made.accessToken as string };
     /** The lines, the zone's fee and the tip: what the total is made of. */
-    const EXTRAS = 3000 + 3700;
+    const EXTRAS = (method === "delivery" ? 3000 : 0) + 3700;
     expect((await itemOf(s.db, id)).payload.totalPrice).toEqual(KRW(19000 + 18000 + EXTRAS));
     const l = (quantity: number, price: number, extra: Record<string, unknown> = {}) => ({
       productId: chicken.product.id,
@@ -1943,6 +1970,29 @@ describe("a change to an order keeps what the customer chose, the delivery fee a
     return { s, id, theirs, l, act, read, EXTRAS };
   };
   const me = person(BUSAN_T);
+  /** After a request, or a change, could be answered. */
+  const late = person(BUSAN_T + 73 * 60 * MIN);
+  /** Everything that writes for the business and is not a person at it; the till's key may record money too. */
+  const AUTOMATION: readonly Caller[] = [
+    assistant(BUSAN_T),
+    {
+      actor: { kind: "rule", id: "rule_1", channel: "system" },
+      tier: "verified_principal",
+      sandbox: false,
+      now: () => BUSAN_T,
+    },
+    {
+      ...integration(BUSAN_T),
+      principal: {
+        via: "api_key",
+        id: "key_till",
+        name: "Till",
+        scopes: ["inbox:write", "money:write"],
+        userId: null,
+        keyKind: "integration",
+      },
+    },
+  ];
 
   it("suggested by us: on the line, in the email, on the page they answer on, and in the order once they accept", async () => {
     const o = await ordered();
@@ -2098,5 +2148,674 @@ describe("a change to an order keeps what the customer chose, the delivery fee a
     expect(sent?.orderedItem[0]).toMatchObject(CHOSEN);
     expect(sent?.orderedItem[1]?.options).toBeUndefined();
     expect(sent?.totalPrice).toEqual(KRW(2 * 18000 + o.EXTRAS));
+  });
+
+  it.each([
+    ["delivery", "Delivery"],
+    ["pickup", "Collection"],
+  ] as const)("another day (%s): each email tells the new time once, the old one nowhere", async (method, had) => {
+    type Order = Awaited<ReturnType<typeof ordered>>;
+    const at = (day: number) => `2026-11-0${day}T11:00:00Z`; // 20:00 there
+    // The owner's form sends the date as a delivery's, whatever the order is.
+    const moved = (day: number) => ({ delivery: { method: "delivery", when: at(day) } });
+    const suggested = (o: Order, day: number) => ({
+      orderedItem: [o.l(1, 19000, { line: 0 }), o.l(1, 18000, { line: 1 })],
+      ...moved(day),
+    });
+    /** Each line of the email that names a day, but the Friday they can answer until. */
+    const told = async (o: Order, event: string, fromState?: string) =>
+      renderCustomerMail({
+        item: await o.read(),
+        event,
+        fromState,
+        lang: "en",
+        timezone: "Asia/Seoul",
+        business: "Seoul Crunch Chicken",
+        now: BUSAN_T,
+      })
+        .text.split("\n")
+        .filter((l) => /(?:Mon|Tues|Wednes|Thurs|Satur|Sun)day/.test(l));
+    const once = (day: string) => [expect.stringMatching(new RegExp(`^${had}: ${day} November at 20:00\\.$`))];
+
+    const o = await ordered(method);
+    expect(await told(o, "create")).toEqual([expect.stringMatching(new RegExp(`^${had}: Wednesday,? 4 November at `))]);
+    await o.act(me, "propose", suggested(o, 5));
+    expect(await told(o, "propose", "received")).toEqual(once("Thursday,? 5"));
+    await o.act(o.theirs, "accept");
+    expect(await told(o, "accept", "proposed")).toEqual(once("Thursday,? 5"));
+    await o.act(me, "propose_change", moved(7));
+    expect(await told(o, "propose_change", "accepted")).toEqual(once("Saturday,? 7"));
+    await o.act(o.theirs, "accept_change");
+    expect(await told(o, "accept_change", "accepted")).toEqual(once("Saturday,? 7"));
+
+    // They answer what we suggest with a day of their own, and we take it.
+    const p = await ordered(method);
+    await p.act(me, "propose", suggested(p, 5));
+    await p.act(p.theirs, "counter", { deliveryWhen: at(8) });
+    expect(await told(p, "counter", "proposed")).toEqual(once("Sunday,? 8"));
+    await p.act(me, "accept");
+    expect(await told(p, "accept", "received")).toEqual(once("Sunday,? 8"));
+  });
+
+  describe("another day agreed: the order's time in the kitchen, and its places, go with it", () => {
+    type Order = Awaited<ReturnType<typeof ordered>>;
+    const THURSDAY = "2026-11-05T20:00:00+09:00";
+    const SATURDAY = "2026-11-07T20:00:00+09:00";
+    const AT_THURSDAY = { start: "2026-11-05T11:00:00.000Z", end: "2026-11-05T11:15:00.000Z" };
+    /** As the owner's form sends a date: a delivery's, whatever the order is. */
+    const on = (when: string) => ({ delivery: { method: "delivery", when } });
+    const suggest = (o: Order, when: string) =>
+      o.act(me, "propose", { orderedItem: [o.l(1, 19000, { line: 0 }), o.l(1, 18000, { line: 1 })], ...on(when) });
+    const firstOf = async (o: Order) => String((await o.read()).payload.fulfil?.slot?.start);
+    /** The places left in a slot, as its door lists them: none, when it does not offer it. */
+    const left = async (o: Order, start: string) => {
+      const method = (await o.read()).payload.fulfil?.method as "pickup";
+      const { slots } = await o.s.caps.food.listOrderSlots(
+        { date: start.slice(0, 10), method, postal_code: "48058", country: "KR" },
+        BUSAN_T,
+        "en",
+      );
+      return slots.find((s) => Date.parse(s.start) === Date.parse(start))?.left ?? 0;
+    };
+    /** Each place the order holds: what of, its day or its slot, and which one. */
+    const held = async (o: Order) => {
+      const { rows } = await o.s.db.client.query({
+        sql: "SELECT resource_key, bucket_start, ordinal FROM slot_claims WHERE item_id = ? ORDER BY 1 DESC, 2, 3",
+        params: [o.id],
+        method: "all",
+      });
+      return rows.map((r) => [String(r[0]).split(":")[0], new Date(Number(r[1])).toISOString(), Number(r[2])]);
+    };
+    /** Somebody else's order of the same dish, plain, for a time. */
+    const another = (o: Order, start: string, quantity = 1) =>
+      o.s.caps.createOrder(
+        customer(BUSAN_T),
+        order([line(String(o.l(1, 0).productId), "치킨", quantity, KRW(1))], { method: "pickup", slot: { start } }),
+      );
+
+    /** Every way another day becomes the order's own: what is asked first, then the answer that makes it so. */
+    const WAYS: readonly (readonly [
+      string,
+      (o: Order, when: string) => Promise<unknown>,
+      (o: Order, when: string) => Promise<unknown>,
+      string,
+    ])[] = [
+      ["our suggestion, accepted by them", suggest, (o) => o.act(o.theirs, "accept"), "accepted"],
+      ["our suggestion, their yes heard by a person", suggest, (o) => o.act(me, "accept"), "accepted"],
+      [
+        "our change, accepted by them",
+        async (o, when) => {
+          await o.act(me, "accept");
+          await o.act(me, "propose_change", on(when));
+        },
+        (o) => o.act(o.theirs, "accept_change"),
+        "accepted",
+      ],
+      [
+        "their change, accepted by us",
+        async (o, when) => {
+          await o.act(me, "accept");
+          await o.act(o.theirs, "propose_change", { deliveryWhen: when });
+        },
+        (o) => o.act(me, "accept_change"),
+        "accepted",
+      ],
+      [
+        "a day of their own, answering our suggestion",
+        (o) => suggest(o, SATURDAY),
+        (o, when) => o.act(o.theirs, "counter", { deliveryWhen: when }),
+        "received",
+      ],
+      [
+        "other quantities, on the day we suggested",
+        suggest,
+        (o) => o.act(o.theirs, "counter", { lines: [{ index: 1, quantity: 2 }] }),
+        "received",
+      ],
+    ];
+
+    it.each((["delivery", "pickup"] as const).flatMap((method) => WAYS.map((way) => [method, ...way] as const)))(
+      "%s: %s",
+      async (method, _way, asks, agrees, state) => {
+        const o = await ordered(method);
+        const { fulfil } = (await o.read()).payload;
+        const first = await firstOf(o);
+        expect([await left(o, first), await left(o, THURSDAY)]).toEqual([3, 4]);
+        // Asked for only: the kitchen still has it when it was.
+        await asks(o, THURSDAY);
+        expect((await o.read()).payload.fulfil).toEqual(fulfil);
+        expect([await left(o, first), await left(o, THURSDAY)]).toEqual([3, 4]);
+
+        await agrees(o, THURSDAY);
+        const item = await o.read();
+        expect(item.state).toBe(state);
+        // The slot moves, and nothing else of how it is had: the method, the zone, its fee.
+        expect(item.payload.fulfil).toEqual({ ...fulfil, slot: AT_THURSDAY });
+        expect(item.payload.kitchen).toEqual({ instant: true, hold: [] });
+        expect([await left(o, first), await left(o, THURSDAY)]).toEqual([4, 3]);
+        expect(await held(o)).toEqual([["order-slot", AT_THURSDAY.start, 0]]);
+      },
+    );
+
+    it("to a slot with no place left: what was agreed holds, without one, and the old slot is offered again", async () => {
+      const o = await ordered("pickup", { perSlot: 1 });
+      const first = await firstOf(o);
+      await another(o, THURSDAY);
+      expect([await left(o, first), await left(o, THURSDAY)]).toEqual([0, 0]);
+      await suggest(o, THURSDAY);
+      await o.act(o.theirs, "accept");
+      const item = await o.read();
+      expect(item.state).toBe("accepted");
+      expect(item.payload.fulfil?.slot).toEqual(AT_THURSDAY);
+      expect(item.payload.kitchen).toEqual({ instant: false, hold: ["over_cap"] });
+      expect([await left(o, first), await left(o, THURSDAY)]).toEqual([1, 0]);
+      expect(await held(o)).toEqual([]);
+      // Moved on to a day with room, it takes a place there and is over nothing.
+      await o.act(me, "propose_change", on(SATURDAY));
+      await o.act(o.theirs, "accept_change");
+      expect((await o.read()).payload.kitchen).toEqual({ instant: true, hold: [] });
+      expect(await held(o)).toEqual([["order-slot", "2026-11-07T11:00:00.000Z", 0]]);
+    });
+
+    it("a day of their own in a slot with no place left is theirs to ask, and a person's to accept", async () => {
+      const o = await ordered("pickup", { perSlot: 1 });
+      await another(o, THURSDAY);
+      await suggest(o, SATURDAY);
+      expect((await o.read()).flags.needsHuman).toBe(false);
+      await o.act(o.theirs, "counter", { deliveryWhen: THURSDAY });
+      expect((await o.read()).flags.needsHuman).toBe(true);
+      expect((await refused(o.act(assistant(BUSAN_T), "accept"))).details).toMatchObject({
+        guard: "kitchen",
+        hold: ["over_cap"],
+      });
+      await o.act(me, "accept");
+      const item = await o.read();
+      expect(item.state).toBe("accepted");
+      expect(item.payload.fulfil?.slot).toEqual(AT_THURSDAY);
+      expect(await held(o)).toEqual([]);
+    });
+
+    /** Between what their answer read and what it writes, somebody takes the place it found free. */
+    const takenFirst = (o: Order): Db => {
+      let others = 0;
+      return {
+        ...o.s.db,
+        batch: async (statements) => {
+          if (others++ === 0) await another(o, THURSDAY);
+          return o.s.db.batch(statements);
+        },
+      };
+    };
+
+    it("the last place taken as they say yes: their yes holds, no slot is oversold, and the order says it has none", async () => {
+      const o = await ordered("pickup", { perSlot: 1 });
+      await suggest(o, THURSDAY);
+      await transitionItem(takenFirst(o), o.theirs, { itemId: o.id, event: "accept" });
+      const item = await o.read();
+      expect([item.state, item.flags.needsHuman]).toEqual(["accepted", false]);
+      expect(item.payload.fulfil?.slot).toEqual(AT_THURSDAY);
+      expect(await held(o)).toEqual([]);
+      expect(await claims(o.s.db, "order-slot:")).toBe(1);
+      expect(item.payload.kitchen).toEqual({ instant: false, hold: ["over_cap"] });
+    });
+
+    it("the last place taken as they ask for it: their order waits for a person, and is marked for one", async () => {
+      const o = await ordered("pickup", { perSlot: 1 });
+      await suggest(o, SATURDAY);
+      const input = { deliveryWhen: THURSDAY };
+      await transitionItem(takenFirst(o), o.theirs, { itemId: o.id, event: "counter", input });
+      const item = await o.read();
+      expect([item.state, item.flags.needsHuman]).toEqual(["received", true]);
+      expect(item.payload.kitchen).toEqual({ instant: false, hold: ["over_cap"] });
+      expect(await held(o)).toEqual([]);
+    });
+
+    it("the places it took under a daily cap go to the new day, its own counted as free", async () => {
+      const WEDNESDAY = "2026-11-03T15:00:00.000Z";
+      const NEXT = "2026-11-04T15:00:00.000Z";
+      const caps = async (o: Order) => (await held(o)).filter(([of]) => of === "menu-cap").map(([, day]) => day);
+      const o = await ordered("pickup", {}, { menu: { dailyCap: 2 } });
+      expect(await caps(o)).toEqual([WEDNESDAY, WEDNESDAY]);
+      // Later the same day, with the cap full of nothing but its own.
+      await suggest(o, "2026-11-04T20:00:00+09:00");
+      await o.act(o.theirs, "accept");
+      expect((await o.read()).payload.kitchen).toEqual({ instant: true, hold: [] });
+      expect(await caps(o)).toEqual([WEDNESDAY, WEDNESDAY]);
+      // Another day: all of them go with it, as many as the change makes them.
+      await o.act(me, "propose_change", { orderedItem: [o.l(1, 19000, { line: 0 })], ...on(THURSDAY) });
+      await o.act(o.theirs, "accept_change");
+      expect((await o.read()).payload.kitchen).toEqual({ instant: true, hold: [] });
+      expect(await caps(o)).toEqual([NEXT]);
+
+      // One left there of the two it needs: agreed, it takes that one, as an order over the cap that a person accepts.
+      const p = await ordered("pickup", {}, { menu: { dailyCap: 2 } });
+      await another(p, THURSDAY);
+      await suggest(p, THURSDAY);
+      await p.act(p.theirs, "accept");
+      expect((await p.read()).payload.kitchen).toEqual({ instant: false, hold: ["over_cap"] });
+      expect(await caps(p)).toEqual([NEXT]);
+      // Only asked for by them, it takes none until a person says yes.
+      const q = await ordered("pickup", {}, { menu: { dailyCap: 2 } });
+      await another(q, THURSDAY);
+      await suggest(q, SATURDAY);
+      await q.act(q.theirs, "counter", { deliveryWhen: THURSDAY });
+      expect((await q.read()).payload.kitchen).toEqual({ instant: false, hold: ["over_cap"] });
+      expect(await caps(q)).toEqual([]);
+      await q.act(me, "accept");
+      expect(await caps(q)).toEqual([NEXT]);
+      // Over the cap from the first, and accepted for another day: it takes what that day has, and nothing of the first.
+      const r = await ordered("pickup", {}, { menu: { dailyCap: 1 } });
+      expect((await r.read()).payload.kitchen).toEqual({ instant: false, hold: ["over_cap"] });
+      await suggest(r, THURSDAY);
+      await r.act(me, "accept");
+      expect(await caps(r)).toEqual([NEXT]);
+    });
+
+    it("a time that is none of the kitchen's slots is the order's, with no end and no place", async () => {
+      const o = await ordered("pickup");
+      const first = await firstOf(o);
+      await suggest(o, "2026-11-06T03:10:00+09:00");
+      await o.act(o.theirs, "accept");
+      const item = await o.read();
+      expect(item.payload.fulfil?.slot).toEqual({ start: "2026-11-05T18:10:00.000Z" });
+      expect(item.payload.kitchen).toEqual({ instant: true, hold: [] });
+      expect(await left(o, first)).toBe(4);
+      expect(await held(o)).toEqual([]);
+      // Asked for by them, a person says whether the kitchen can.
+      const p = await ordered("pickup");
+      await suggest(p, SATURDAY);
+      await p.act(p.theirs, "counter", { deliveryWhen: "2026-11-06T03:10:00+09:00" });
+      expect((await refused(p.act(assistant(BUSAN_T), "accept"))).details?.guard).toBe("kitchen");
+    });
+
+    it("a change of quantities, or to the time it already has, moves nothing and touches no place", async () => {
+      const o = await ordered("pickup");
+      const { fulfil } = (await o.read()).payload;
+      // Its place is not the first free one: taken again, it would be another.
+      await o.s.db.client.query({
+        sql: "UPDATE slot_claims SET ordinal = 2 WHERE item_id = ?",
+        params: [o.id],
+        method: "run",
+      });
+      const place = [["order-slot", new Date(await firstOf(o)).toISOString(), 2]];
+      await o.act(me, "accept");
+      await o.act(me, "propose_change", { orderedItem: [o.l(2, 19000, { line: 0 })] });
+      await o.act(o.theirs, "accept_change");
+      expect((await o.read()).payload.fulfil).toEqual(fulfil);
+      expect(await held(o)).toEqual(place);
+      await o.act(me, "propose_change", on(await firstOf(o)));
+      await o.act(o.theirs, "accept_change");
+      expect((await o.read()).payload.fulfil).toEqual(fulfil);
+      expect(await held(o)).toEqual(place);
+    });
+
+    it("an order sent with another date beside its slot is had at its slot, until a new date is agreed", async () => {
+      const o = await ordered("delivery", {}, { payload: on("2026-11-06T20:00:00+09:00") });
+      const { fulfil } = (await o.read()).payload;
+      const told = async (event: string, fromState: string) =>
+        renderCustomerMail({
+          item: await o.read(),
+          event,
+          fromState,
+          lang: "en",
+          timezone: "Asia/Seoul",
+          business: "Seoul Crunch Chicken",
+          now: BUSAN_T,
+        }).text;
+      await o.act(me, "accept");
+      expect(await told("accept", "received")).toMatch(/^Delivery: Wednesday,? 4 November at /m);
+      expect(await told("accept", "received")).not.toContain("Friday");
+      // Other quantities bring the date it was sent with along: that is not another day agreed.
+      await o.act(me, "propose_change", { orderedItem: [o.l(1, 19000, { line: 0 })] });
+      expect(await told("propose_change", "accepted")).toMatch(/^Delivery: Wednesday,? 4 November at /m);
+      await o.act(o.theirs, "accept_change");
+      expect((await o.read()).payload.fulfil).toEqual(fulfil);
+      expect(await told("accept_change", "accepted")).toMatch(/^Delivery: Wednesday,? 4 November at /m);
+      await o.act(me, "propose_change", on(THURSDAY));
+      await o.act(o.theirs, "accept_change");
+      expect((await o.read()).payload.fulfil).toEqual({ ...fulfil, slot: AT_THURSDAY });
+      expect(await told("accept_change", "accepted")).toMatch(/^Delivery: Thursday,? 5 November at 20:00\.$/m);
+    });
+  });
+
+  describe("their yes to what we suggested, where a person accepts each order (the default)", () => {
+    type Order = Awaited<ReturnType<typeof ordered>>;
+    /** The kitchen's setting left unsaid, as a business that never opened it has it. */
+    const byHand = async () => {
+      const o = await ordered("pickup", { accept: undefined });
+      expect((await readSettings(o.s.db)).kitchen.accept).toBe("owner");
+      expect((await o.read()).payload.kitchen).toEqual({ instant: false, hold: ["owner_accepts"] });
+      return o;
+    };
+    const DOORS = [
+      [
+        "the link in our email",
+        async (o: Order) => {
+          const links = await linksForEmail(o.s.db, o.s.caps.secrets, await o.read(), {
+            mailKey: "test:propose",
+            lang: "en",
+            base: "https://kitchen.example",
+            now: BUSAN_T,
+            minNoticeMin: 60,
+          });
+          const token = String(links?.get("accept_order")).split("/c/")[1] as string;
+          const page = await o.s.caps.customer.linkView(token, { now: BUSAN_T });
+          expect(page.status).toBe(200);
+          return o.s.caps.customer.linkAct(token, page.form?.hidden ?? {}, { now: BUSAN_T });
+        },
+      ],
+      [
+        "their assistant",
+        async (o: Order) => {
+          const asked = await refused(o.s.caps.customer.acceptOffer(o.theirs, { item_id: o.id }));
+          expect(asked.code).toBe("confirm_terms");
+          const terms_sha = String(asked.details?.terms_sha);
+          return o.s.caps.customer.acceptOffer(o.theirs, { item_id: o.id, terms_sha });
+        },
+      ],
+    ] as const;
+
+    it.each(DOORS)("suggested by a person: %s closes it", async (_door, yes) => {
+      const o = await byHand();
+      await o.act(me, "propose", { orderedItem: [o.l(1, 19000, { line: 0 })] });
+      const said = await yes(o);
+      expect("page" in said ? said.page : undefined).toBeUndefined();
+      const item = await o.read();
+      expect(item.state).toBe("accepted");
+      expect(item.payload.totalPrice).toEqual(KRW(19000 + o.EXTRAS));
+    });
+
+    it("never suggested by automation: the owner's assistant, a rule, or another system's key, whatever it holds", async () => {
+      const o = await byHand();
+      for (const caller of AUTOMATION) {
+        const no = await refused(o.act(caller, "propose", { orderedItem: [o.l(1, 19000, { line: 0 })] }));
+        expect(no.code).toBe("guard_failed");
+        expect(no.details).toMatchObject({ guard: "kitchen", draft_for_owner: true });
+      }
+      expect((await o.read()).state).toBe("received");
+    });
+  });
+
+  describe("what we suggest may be a dish only a person can take: allergens nobody confirmed, or made to order", () => {
+    const THURSDAY = "2026-11-05T20:00:00+09:00";
+    const CLEAR = { instant: true, hold: [] };
+    /** A kitchen that takes at once what is inside its caps, an order it took so, and what else it sells. */
+    const menuOf = async (kitchen: Record<string, unknown> = {}) => {
+      const o = await ordered("pickup", kitchen);
+      const sells = async (name: string, m: Partial<MenuFields> | null, confirm = true) => {
+        const price = KRW(18000);
+        const product = m
+          ? (await dish(o.s, BUSAN_T, { name, price: 18000, currency: "KRW", menu: m }, confirm)).product
+          : await o.s.caps.setup.createProduct(me, { name, price, active: true });
+        return (quantity = 1) => ({ productId: product.id, name, quantity, price });
+      };
+      return {
+        ...o,
+        hot: (quantity = 1) => o.l(quantity, 19000, { line: 0 }),
+        plain: await sells("후라이드 치킨", { section: "chicken" }),
+        peanut: await sells("땅콩 치킨", { section: "chicken" }, false),
+        party: await sells("파티 치킨", { section: "chicken", madeToOrder: true }),
+        // Sold, and on no menu: nobody said what is in it.
+        gift: await sells("선물 상자", null),
+      };
+    };
+    type Menu = Awaited<ReturnType<typeof menuOf>>;
+    const agree = async (o: Menu, lines: Record<string, unknown>[]) => {
+      await o.act(me, "propose", { orderedItem: lines });
+      await o.act(o.theirs, "accept");
+    };
+
+    it("automation never suggests one, whatever its key holds, and still suggests the rest", async () => {
+      const o = await menuOf();
+      for (const caller of AUTOMATION) {
+        for (const [offered, hold] of [
+          [[o.hot(), o.peanut()], ["allergens_unconfirmed"]],
+          [[o.hot(), o.gift()], ["allergens_unconfirmed"]],
+          [[o.hot(), o.party()], ["made_to_order"]],
+        ] as const) {
+          const no = await refused(o.act(caller, "propose", { orderedItem: offered }));
+          expect(no.code).toBe("guard_failed");
+          expect(no.details).toEqual({ guard: "kitchen", hold, draft_for_owner: true });
+          expect(no.message).toMatch(/only a person can send it\. Tell the owner in a note/);
+        }
+      }
+      expect((await o.read()).state).toBe("received");
+      await o.act(assistant(BUSAN_T), "propose", { orderedItem: [o.hot(), o.plain()] });
+      await o.act(o.theirs, "accept");
+      const item = await o.read();
+      expect([item.state, item.payload.kitchen]).toEqual(["accepted", CLEAR]);
+    });
+
+    it("as the dish is now: one changed since they ordered it is a person's to suggest again", async () => {
+      const o = await menuOf();
+      const changed = menu({
+        section: "chicken",
+        allergens: { contains: ["peanuts"], mayContain: [], status: "unconfirmed" },
+      });
+      await o.s.caps.food.setMenuItem(me, { product_id: o.hot().productId, menu: changed });
+      expect((await o.read()).payload.kitchen).toEqual(CLEAR);
+      const no = await refused(o.act(assistant(BUSAN_T), "propose", { orderedItem: [o.hot()] }));
+      expect(no.details).toMatchObject({ guard: "kitchen", hold: ["allergens_unconfirmed"] });
+      await o.act(me, "propose", { orderedItem: [o.hot()] });
+      await o.act(o.theirs, "accept");
+      expect((await o.read()).payload.kitchen).toEqual({ instant: false, hold: ["allergens_unconfirmed"] });
+    });
+
+    it("nor in a change to what was agreed: another day, or fewer, adds none and still goes", async () => {
+      const o = await menuOf();
+      await o.s.caps.updateSettings(me, { doc: { negotiation: { ai: { mayProposeChanges: true } } } });
+      // A person suggested both, so they are the order's already.
+      await agree(o, [o.hot(), o.peanut(2), o.party()]);
+      for (const caller of AUTOMATION) {
+        for (const lines of [
+          [o.hot(), o.peanut(3), o.party()],
+          [o.hot(), o.peanut(2), o.party(2)],
+          [o.hot(), o.peanut(2), o.party(), o.gift()],
+        ]) {
+          const no = await refused(o.act(caller, "propose_change", { orderedItem: lines }));
+          expect(no.details).toMatchObject({ guard: "kitchen", draft_for_owner: true });
+        }
+      }
+      expect((await o.read()).payload.change).toBeUndefined();
+      for (const change of [
+        { delivery: { method: "pickup", when: THURSDAY } },
+        { orderedItem: [o.hot(), o.peanut(), o.party()] },
+      ]) {
+        const sent = await o.act(assistant(BUSAN_T), "propose_change", change);
+        expect(sent.drafted).toBeUndefined();
+        await o.act(o.theirs, "accept_change");
+      }
+      const item = await o.read();
+      expect(item.payload.fulfil?.slot?.start).toBe("2026-11-05T11:00:00.000Z");
+      expect(item.payload.orderedItem.map((l) => l.quantity)).toEqual([1, 1, 1]);
+      expect(item.payload.kitchen).toEqual({ instant: false, hold: ["allergens_unconfirmed", "made_to_order"] });
+    });
+
+    it("a person may, and their yes closes it: the kitchen's mark is of the dishes the order holds now", async () => {
+      const o = await menuOf();
+      await o.act(me, "propose", { orderedItem: [o.hot(), o.peanut(), o.party()] });
+      // Suggested only: the order is still what they asked for.
+      expect((await o.read()).payload.kitchen).toEqual(CLEAR);
+      await o.act(o.theirs, "accept");
+      const agreed = await o.read();
+      expect(agreed.state).toBe("accepted");
+      expect(agreed.payload.kitchen).toEqual({ instant: false, hold: ["allergens_unconfirmed", "made_to_order"] });
+      // Agreed, and by a person here: it does not go back to waiting for one.
+      expect(agreed.flags.needsHuman).toBe(false);
+
+      // Changed since: off the order, a dish holds nothing any more; back on it, it does.
+      for (const [lines, kitchen] of [
+        [[o.hot(), o.plain()], CLEAR],
+        [[o.hot(), o.gift()], { instant: false, hold: ["allergens_unconfirmed"] }],
+      ] as const) {
+        await o.act(me, "propose_change", { orderedItem: lines });
+        await o.act(o.theirs, "accept_change");
+        const changed = await o.read();
+        expect([changed.state, changed.flags.needsHuman]).toEqual(["accepted", false]);
+        expect(changed.payload.kitchen).toEqual(kitchen);
+      }
+    });
+
+    it("their own quantities of one wait for a person, as a new order for it does; without it, for nobody", async () => {
+      const o = await menuOf();
+      await o.act(me, "propose", { orderedItem: [o.hot(), o.peanut()] });
+      await o.act(o.theirs, "counter", { lines: [{ index: 1, quantity: 2 }] });
+      const asked = await o.read();
+      expect(asked.state).toBe("received");
+      expect(asked.payload.kitchen).toEqual({ instant: false, hold: ["allergens_unconfirmed"] });
+      expect(asked.flags.needsHuman).toBe(true);
+      for (const caller of AUTOMATION) {
+        const no = await refused(o.act(caller, "accept"));
+        expect(no.details).toMatchObject({ guard: "kitchen", hold: ["allergens_unconfirmed"] });
+      }
+      await o.act(me, "accept");
+      expect((await o.read()).state).toBe("accepted");
+
+      const other = await menuOf();
+      await other.act(me, "propose", { orderedItem: [other.hot(), other.peanut()] });
+      await other.act(other.theirs, "counter", { lines: [{ index: 1, quantity: 0 }] });
+      const without = await other.read();
+      expect([without.payload.kitchen, without.flags.needsHuman]).toEqual([CLEAR, false]);
+      await other.act(assistant(BUSAN_T), "accept");
+      expect((await other.read()).state).toBe("accepted");
+    });
+
+    it("what does not hang on the dishes stays: a kitchen that accepts by hand, a day with no place left", async () => {
+      const o = await menuOf({ accept: "owner", perSlot: 1 });
+      await o.s.caps.createOrder(
+        customer(BUSAN_T),
+        order([line(o.plain().productId, "치킨", 1, KRW(1))], { method: "pickup", slot: { start: THURSDAY } }),
+      );
+      expect((await o.read()).payload.kitchen?.hold).toEqual(["owner_accepts"]);
+      await o.act(me, "propose", {
+        orderedItem: [o.hot(), o.peanut()],
+        delivery: { method: "pickup", when: THURSDAY },
+      });
+      await o.act(o.theirs, "accept");
+      expect(new Set((await o.read()).payload.kitchen?.hold)).toEqual(
+        new Set(["owner_accepts", "allergens_unconfirmed", "over_cap"]),
+      );
+      // Other dishes on the day it has: the day is as full as it was.
+      await o.act(me, "propose_change", { orderedItem: [o.hot()] });
+      await o.act(o.theirs, "accept_change");
+      expect(new Set((await o.read()).payload.kitchen?.hold)).toEqual(new Set(["owner_accepts", "over_cap"]));
+    });
+
+    it("an order without the kitchen's mark goes on as it did: a shop's, and one the business wrote down", async () => {
+      const shopOf = await shop({
+        name: "Seoul Crunch Shop",
+        currency: "KRW",
+        timezone: "Asia/Seoul",
+        language: "ko",
+        t: BUSAN_T,
+        kitchen: { enabled: false },
+      });
+      const mug = await shopOf.caps.setup.createProduct(me, { name: "머그컵", price: KRW(9000), active: true });
+      const bag = await shopOf.caps.setup.createProduct(me, { name: "가방", price: KRW(12000), active: true });
+      const made = await shopOf.caps.createOrder(customer(BUSAN_T), {
+        payload: { orderedItem: [{ productId: mug.id, quantity: 1 }] },
+        contact: { name: "A customer", email: "shop@example.com" },
+      } as unknown as CreateOrderInput);
+      const theirs: Caller = { ...customer(BUSAN_T), accessToken: made.accessToken as string };
+      const act = (caller: Caller, event: string, input?: Record<string, unknown>) =>
+        transitionItem(shopOf.db, caller, { itemId: made.view.item.id, event, ...(input ? { input } : {}) });
+      const lines = [
+        { productId: mug.id, name: "머그컵", quantity: 1, price: KRW(9000) },
+        { productId: bag.id, name: "가방", quantity: 1, price: KRW(12000) },
+      ];
+      const sent = await act(assistant(BUSAN_T), "propose", { orderedItem: lines });
+      expect(sent.drafted).toBeUndefined();
+      await act(theirs, "counter", { lines: [{ index: 1, quantity: 2 }] });
+      const asked = await itemOf(shopOf.db, made.view.item.id);
+      expect([asked.state, asked.payload.kitchen, asked.flags.needsHuman]).toEqual(["received", undefined, false]);
+      await act(assistant(BUSAN_T), "accept");
+      await act(me, "propose_change", { orderedItem: lines });
+      await act(theirs, "accept_change");
+      const agreed = await itemOf(shopOf.db, made.view.item.id);
+      expect([agreed.state, agreed.payload.kitchen, agreed.flags.needsHuman]).toEqual(["accepted", undefined, false]);
+
+      const o = await menuOf();
+      const byUs = await o.s.caps.createOrder(me, {
+        payload: { orderedItem: [o.plain()], totalPrice: KRW(18000) },
+        contact: { name: "A customer", email: "phone@example.com" },
+      } as unknown as CreateOrderInput);
+      const id = byUs.view.item.id;
+      expect((await itemOf(o.s.db, id)).payload.kitchen).toBeUndefined();
+      await transitionItem(o.s.db, me, { itemId: id, event: "propose", input: { orderedItem: [o.peanut()] } });
+      await transitionItem(o.s.db, me, { itemId: id, event: "accept" });
+      const written = await itemOf(o.s.db, id);
+      expect([written.state, written.payload.kitchen]).toEqual(["accepted", undefined]);
+    });
+  });
+
+  it("taken by us after it lapsed: it goes back on the same terms, each line with its own choices", async () => {
+    const o = await ordered();
+    const taken = await o.act(late, "accept");
+    expect(taken.converted).toBe("request_lapsed");
+    const suggested = (await o.read()).payload.proposed;
+    expect(suggested?.orderedItem).toHaveLength(2);
+    expect(suggested?.orderedItem[0]).toMatchObject({ ...o.l(1, 19000), ...CHOSEN });
+    expect(suggested?.orderedItem[1]).toEqual(o.l(1, 18000));
+    expect(suggested?.totalPrice).toEqual(KRW(19000 + 18000 + o.EXTRAS));
+  });
+
+  it("their change taken by us after it lapsed: a line they dropped does not leave its choices on the other", async () => {
+    const o = await ordered();
+    await o.act(me, "accept");
+    await o.act(o.theirs, "propose_change", {
+      lines: [
+        { index: 0, quantity: 0 },
+        { index: 1, quantity: 3 },
+      ],
+    });
+    const taken = await o.act(late, "accept_change");
+    expect(taken.converted).toBe("change_lapsed");
+    const change = (await o.read()).payload.change;
+    expect(change).toMatchObject({ by: "business", totalPrice: KRW(3 * 18000 + o.EXTRAS) });
+    // The hot one, first of the order, is the one that went: what is left is the plain one still.
+    expect(change?.orderedItem).toEqual([o.l(3, 18000)]);
+  });
+
+  it("sent back as it was asked for, a line says which of the order's it is: each of those once, or none", () => {
+    const l = (extra: Record<string, unknown> = {}) => ({ name: "치킨", quantity: 1, price: KRW(18000), ...extra });
+    const order = [l({ note: "no radish" }), l(), l()];
+    const lines = asAsked(order, [l({ quantity: 4 }), l({ note: "no radish" }), l(), l(), l({ note: "well done" })]);
+    expect(lines.map(({ line }) => line)).toEqual([1, 0, 2, undefined, undefined]);
+    expect(lines[0]).toEqual(l({ quantity: 4, line: 1 }));
+  });
+
+  it("only its date, on a paid order whose fee is beside its total: it goes through, and the total stays", async () => {
+    const o = await ordered();
+    await o.act(me, "accept");
+    // A change made before the fee and the tip were counted in left the total at the lines alone, and that was paid.
+    const PAID = 19000 + 18000;
+    await o.s.db.client.query({
+      sql: "UPDATE items SET payload = json_set(payload, '$.totalPrice.value', ?) WHERE id = ?",
+      params: [PAID, o.id],
+      method: "run",
+    });
+    await o.act(me, "request_payment");
+    await o.act(me, "record_payment", { paymentRef: "pi_1", amount: KRW(PAID) });
+    expect((await o.read()).state).toBe("paid");
+    const at = (day: number) => ({ method: "delivery", when: `2026-11-0${day}T11:00:00Z` });
+    const both = [o.l(1, 19000, { line: 0 }), o.l(1, 18000, { line: 1 })];
+    for (const [by, theirs, input] of [
+      [me, o.theirs, { delivery: at(5) }],
+      // As the owner's form sends it, with every line as it is.
+      [me, o.theirs, { delivery: at(6), orderedItem: both }],
+      [o.theirs, me, { deliveryWhen: at(7).when }],
+    ] as const) {
+      await o.act(by, "propose_change", input);
+      expect((await o.read()).payload.change?.totalPrice).toEqual(KRW(PAID));
+      await o.act(theirs, "accept_change");
+      const { state, payload } = await o.read();
+      expect(state).toBe("paid");
+      expect(payload.totalPrice).toEqual(KRW(PAID));
+      expect(payload.delivery?.when).toBe("deliveryWhen" in input ? input.deliveryWhen : input.delivery.when);
+      expect(payload.orderedItem[0]).toMatchObject(CHOSEN);
+    }
+    // Another quantity moves it, and is still refused.
+    const more = await refused(o.act(me, "propose_change", { orderedItem: [o.l(2, 19000, { line: 0 }), both[1]] }));
+    expect(more.details).toMatchObject({ guard: "total_fixed" });
   });
 });

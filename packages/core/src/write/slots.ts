@@ -155,6 +155,36 @@ export function claimStatements(
   return out;
 }
 
+/**
+ * One bucket's claims, chosen as they are written: the lowest places nobody holds by then, `units` of them or as many as
+ * are left. Another writer's claim is never in its way, so a write that must go through whether or not there is room (a
+ * day both sides agreed) never fails for the last place.
+ */
+export function claimFreeStatement(
+  resourceKey: string,
+  itemId: string,
+  bucket: number,
+  capacity: number,
+  units: number,
+): Statement {
+  return {
+    sql: `INSERT INTO slot_claims (resource_key, bucket_start, ordinal, item_id, offer_id)
+          SELECT ?, ?, value, ?, '' FROM json_each(?)
+           WHERE value NOT IN (SELECT ordinal FROM slot_claims WHERE resource_key = ? AND bucket_start = ?)
+           ORDER BY value LIMIT ?`,
+    params: [
+      resourceKey,
+      bucket,
+      itemId,
+      JSON.stringify(Array.from({ length: capacity }, (_, o) => o)),
+      resourceKey,
+      bucket,
+      units,
+    ],
+    method: "run",
+  };
+}
+
 export function releaseStatement(itemId: string): Statement {
   return { sql: "DELETE FROM slot_claims WHERE item_id = ?", params: [itemId], method: "run" };
 }
