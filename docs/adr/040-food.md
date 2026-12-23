@@ -113,6 +113,12 @@ Allergens are never inferred.
   food, the zone's fee and the tip, on the business's own pay link. The owner can switch tips off.
 - The customer's emails list each line with its choices and note, then how and when, the zone's fee and
   the tip, so the lines add up to the total.
+- A change to an order (`propose`, `counter`, `propose_change`) is of its lines, their prices and the
+  date. Each line keeps the choices, the note and the brief the customer gave, and the total keeps the
+  delivery fee and the tip (`write/lines.ts`). The business says which line it changes (`line`); left
+  out, it is the line of the same product, and where that could be two the customer chose differently we
+  ask. A price is judged against the owner's limits with the choices on it, and compared only with a
+  line chosen alike.
 - **Progress inside fulfilling** (`payload.progress`): preparing, ready, out for delivery (a delivery
   only), with when and an expected time. Fields, not states: the order machine is unchanged. An accepted
   or paid order starts fulfilment first. The customer's agent reads it on `get_item_status`; a webhook

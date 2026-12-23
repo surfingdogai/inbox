@@ -26,12 +26,12 @@ export function breachWords(breaches: readonly string[]): string {
   return breaches.map((b) => BREACH_WORDS[b] ?? b.replaceAll("_", " ")).join("; ");
 }
 
-/** What the customer would be offered, in one line: the time, the lines, the total. */
-function termsLine(t: DraftView["terms"], tz: string | undefined): string {
+/** What the customer would be offered, in one line: the time, the lines, the total with what it holds beyond them. */
+function termsLine(t: DraftView["terms"], tz: string | undefined, extras = ""): string {
   const parts: string[] = [];
   if (t.startTime) parts.push(formatWhen(t.startTime, t.endTime, tz));
   if (t.lines?.length) parts.push(t.lines.map((l) => `${l.quantity ?? 1} × ${l.name ?? ""}`.trim()).join(", "));
-  if (t.totalPrice) parts.push(formatMoney(t.totalPrice));
+  if (t.totalPrice) parts.push(`${formatMoney(t.totalPrice)}${t.lines?.length && extras ? `, with ${extras}` : ""}`);
   return parts.join(" · ");
 }
 
@@ -44,11 +44,14 @@ export function DraftCard({
   itemId,
   draft,
   tz,
+  extras,
   onDone,
 }: {
   itemId: string;
   draft: DraftView;
   tz: string | undefined;
+  /** What an order's total holds beyond its lines (`orderExtras`). */
+  extras?: string;
   onDone: (text: string) => void;
 }) {
   const { send, drop } = useDraft(itemId);
@@ -60,8 +63,8 @@ export function DraftCard({
         <FilePenLine className="icon-xs" aria-hidden="true" /> A draft waits for you
       </div>
       <p>
-        {byWord(draft.by, draft.by.kind)} would offer: <b>{termsLine(draft.terms, tz) || "an offer"}</b>. Not sent: it
-        is {breachWords(draft.breaches)}.
+        {byWord(draft.by, draft.by.kind)} would offer: <b>{termsLine(draft.terms, tz, extras) || "an offer"}</b>. Not
+        sent: it is {breachWords(draft.breaches)}.
       </p>
       {draft.stale && (
         <p className="hint">The item has moved since, so it cannot go as it is: make your own offer, or drop it.</p>

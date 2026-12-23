@@ -182,14 +182,16 @@ export async function linePricing(
 
 /**
  * The notice an order's total carries when a line's price is the customer's own (`listPrice` set): the
- * list total beside it, and the owner's line for them. Undefined when every line is at the list price.
+ * list total beside it, with the same delivery fee and tip (`extras`) as the order's own total, and the
+ * owner's line for them. Undefined when every line is at the list price.
  */
 export function orderPersonalised(
   lines: readonly { readonly quantity: number; readonly price: Money; readonly listPrice?: Money | undefined }[],
   says?: string | undefined,
+  extras = 0,
 ): Personalised | undefined {
   if (!lines.some((l) => l.listPrice !== undefined)) return undefined;
-  let value = 0;
+  let value = extras;
   for (const l of lines) value += (l.listPrice ?? l.price).value * l.quantity;
   const currency = (lines[0]?.listPrice ?? lines[0]?.price)?.currency ?? "EUR";
   if (!Number.isSafeInteger(value)) return undefined;
@@ -406,11 +408,7 @@ async function priceOrder(
   }
   const ours: Money = { value: total, currency };
   const stated = asked.totalPrice;
-  const lineList = orderPersonalised(orderedItem, says);
-  // The list total beside a reward carries the same fee and tip as the order's own total.
-  const personalised = lineList
-    ? { ...lineList, listPrice: { ...lineList.listPrice, value: lineList.listPrice.value + extras.add } }
-    : undefined;
+  const personalised = orderPersonalised(orderedItem, says, extras.add);
   return {
     payload: {
       ...asked,
