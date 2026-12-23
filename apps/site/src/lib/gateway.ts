@@ -23,8 +23,9 @@ export const HOSTED_KEEPS =
 /** The one name a person gives the connector, in every assistant's steps (the server calls itself the same). */
 export const CONNECTOR_NAME = "Surfing Dog Search";
 
-/** When the steps below were last read against each assistant's own pages. */
+/** When the steps below were last read against each assistant's own pages; a row read again since says so (`read`). */
 export const STEPS_CHECKED = "18 October 2026";
+const READ_AGAIN = "23 December 2026";
 
 /** Where a person stands with one assistant today, in the order the page lists them. */
 export type Reach = "works" | "paid" | "region" | "unconfirmed" | "not_yet";
@@ -49,7 +50,12 @@ export interface AssistantSteps {
   /** One quiet line: plans, places, or what is not confirmed. */
   readonly note?: string;
   readonly source: { readonly label: string; readonly href: string };
+  /** When its maker's page was read again, if after STEPS_CHECKED. */
+  readonly read?: string;
 }
+
+/** What "Not confirmed" means, in the row's own note: the steps are the maker's, and nobody here has tried them. */
+const NOT_TRIED = "Not yet run against this server: these steps are its maker's own, read, not tried.";
 
 const STEPS: readonly AssistantSteps[] = [
   {
@@ -58,15 +64,16 @@ const STEPS: readonly AssistantSteps[] = [
     maker: "OpenAI",
     reach: "paid",
     steps: [
-      "On the web: Settings, then Apps and connectors, and turn on developer mode. On a workspace, its admin allows it first.",
-      `Create a connector named ${CONNECTOR_NAME} with ${MCP_URL}, and no sign-in.`,
-      "In a chat, choose it from the tools menu and ask.",
+      "On the web: Plugins, then the plus button, then Add custom MCP server. On a workspace, its admin allows it first.",
+      `Name it ${CONNECTOR_NAME}, paste ${MCP_URL}, with no sign-in, and choose Create as a plugin.`,
+      "Install it. In a new chat, type @, choose it and ask.",
     ],
-    note: "OpenAI lists developer mode with full MCP, which asking a business needs, on Business, Enterprise and Edu; not on Free. On Plus and Pro we have not confirmed it.",
+    note: "OpenAI lists it on Business, Enterprise and Edu. On Plus and Pro we have not confirmed it.",
     source: {
-      label: "OpenAI Help Center: developer mode and MCP apps",
-      href: "https://help.openai.com/en/articles/12584461-developer-mode-and-mcp-apps-in-chatgpt-beta",
+      label: "OpenAI Help Center: custom MCP servers in ChatGPT",
+      href: "https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt",
     },
+    read: READ_AGAIN,
   },
   {
     slug: "grok",
@@ -97,17 +104,18 @@ const STEPS: readonly AssistantSteps[] = [
     slug: "claude",
     name: "Claude",
     maker: "Anthropic",
-    reach: "unconfirmed",
+    reach: "works",
     steps: [
-      "Settings, then Connectors: Add custom connector.",
-      `Name it ${CONNECTOR_NAME} and paste ${MCP_URL}. No sign-in.`,
-      "In a chat, switch it on from the tools menu and ask.",
+      "Open claude.ai/customize/connectors, look for Surfing Dog and add it. No sign-in.",
+      "In a chat, press +, then Connectors, switch it on and ask.",
+      `Or by its address: Add custom connector, and paste ${MCP_URL}.`,
     ],
-    note: "Not yet run against this server: these steps are its maker's own, read, not tried.",
+    note: "In Claude's own directory since 12 November 2026, and last tried from Claude on 27 November 2026. On a team plan, an owner adds it first.",
     source: {
-      label: "Claude Help Center: custom connectors",
-      href: "https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp",
+      label: "Claude: the connectors directory",
+      href: "https://claude.com/docs/connectors/directory",
     },
+    read: READ_AGAIN,
   },
   {
     slug: "gemini",
@@ -117,13 +125,14 @@ const STEPS: readonly AssistantSteps[] = [
     steps: [
       "On a computer, gemini.google.com: Settings, then Connected apps.",
       `Under Custom apps, Add a custom app: paste ${MCP_URL} and approve it.`,
-      "It then works in the Gemini app on your phone too.",
+      "It is then in the Gemini app on your phone too. Type @ to choose it.",
     ],
-    note: "Not yet run against this server: these steps are its maker's own, read, not tried.",
+    note: `${NOT_TRIED} Google has it for adults in the US, in English, with a personal account.`,
     source: {
       label: "Google: connect custom apps to Gemini",
       href: "https://support.google.com/gemini/answer/17209137",
     },
+    read: READ_AGAIN,
   },
   {
     slug: "le-chat",
@@ -135,11 +144,12 @@ const STEPS: readonly AssistantSteps[] = [
       `Name it ${CONNECTOR_NAME.replaceAll(" ", "")}, with no spaces, paste ${MCP_URL} and Connect. No sign-in.`,
       "In a chat, switch its tools on and ask.",
     ],
-    note: "Not yet run against this server: these steps are its maker's own, read, not tried. An account's owner adds connectors on Free, Pro and Student; on a team plan, its admin.",
+    note: `${NOT_TRIED} Mistral now calls it Vibe. On a team plan, its admin adds connectors.`,
     source: {
       label: "Mistral: MCP connectors",
-      href: "https://docs.mistral.ai/le-chat/knowledge-integrations/connectors/mcp-connectors",
+      href: "https://docs.mistral.ai/vibe/work/web/connectors/mcp-connectors",
     },
+    read: READ_AGAIN,
   },
   {
     slug: "perplexity",
@@ -147,14 +157,16 @@ const STEPS: readonly AssistantSteps[] = [
     maker: "Perplexity",
     reach: "unconfirmed",
     steps: [
-      "In the web app: Settings, then Connectors, then add a custom connector.",
-      `Choose remote, and paste ${MCP_URL}.`,
+      "In the web app: Plugins, then Add custom, then Add MCP connector, and choose Remote.",
+      `Name it ${CONNECTOR_NAME} and paste ${MCP_URL}. Under Advanced, set Authentication to None.`,
+      "Choose Add as plugin. Then ask, and say to use it.",
     ],
-    note: "Custom connectors are on Pro, Max and Enterprise. We have not yet seen it connect to a server with no sign-in.",
+    note: `${NOT_TRIED} Its help page names no plan; guides say Pro, Max and Enterprise.`,
     source: {
-      label: "Perplexity Help Center: MCP",
-      href: "https://www.perplexity.ai/help-center/en/articles/11502712-local-and-remote-mcps-for-perplexity",
+      label: "Perplexity Help Center: custom remote connectors",
+      href: "https://www.perplexity.ai/help-center/en/articles/13915507-adding-custom-remote-connectors",
     },
+    read: READ_AGAIN,
   },
   {
     slug: "microsoft-copilot",

@@ -9,6 +9,7 @@ import {
   MCP_URL,
   REACH_ORDER,
   REACH_WORDS,
+  STEPS_CHECKED,
   SUPPORT,
 } from "../src/lib/gateway";
 
@@ -116,10 +117,10 @@ describe("each assistant's steps", () => {
   it("cover the nine assistants, each with its maker's page, and say not yet where there is no way", () => {
     // In reach order: what works first, "not yet" last.
     expect(ASSISTANT_STEPS.map((a) => a.name)).toEqual([
+      "Claude",
       "ChatGPT",
       "Grok",
       "Meta AI and Muse",
-      "Claude",
       "Gemini",
       "Le Chat",
       "Perplexity",
@@ -137,8 +138,18 @@ describe("each assistant's steps", () => {
       // A pill never claims more than was checked; a source is the page that was read, not a help centre's home.
       expect(new URL(a.source.href).pathname.length, a.name).toBeGreaterThan(1);
     }
-    expect(ASSISTANT_STEPS.find((a) => a.slug === "perplexity")?.reach).toBe("unconfirmed");
+    // "Works" is for one that is listed where its people look, and that has been used with this server: Claude, with
+    // both dates in its note. "Not confirmed" is for steps nobody here has tried, and says so.
+    expect(ASSISTANT_STEPS.filter((a) => a.reach === "works").map((a) => a.slug)).toEqual(["claude"]);
+    const claude = ASSISTANT_STEPS.find((a) => a.slug === "claude");
+    expect(claude?.note).toContain("directory since 12 November 2026, and last tried from Claude on 27 November 2026");
     expect(REACH_WORDS.unconfirmed).toBe("Not confirmed");
+    const unconfirmed = ASSISTANT_STEPS.filter((a) => a.reach === "unconfirmed");
+    expect(unconfirmed.map((a) => a.slug)).toEqual(["gemini", "le-chat", "perplexity"]);
+    for (const a of unconfirmed) expect(a.note, a.name).toContain("Not yet run against this server");
+    // A row read again since the page's own date carries its date beside its source.
+    for (const a of ASSISTANT_STEPS)
+      if (a.read) expect(Date.parse(a.read), a.name).toBeGreaterThan(Date.parse(STEPS_CHECKED));
     for (const a of ASSISTANT_STEPS) {
       expect(a.source.href, a.name).toMatch(/^https:\/\//);
       expect(a.steps.length, a.name).toBeGreaterThan(0);
@@ -158,6 +169,7 @@ describe("each assistant's steps", () => {
     expect(hub).toContain("ASSISTANT_STEPS.map");
     expect(hub).toContain("<details>");
     expect(hub).toContain("REACH_WORDS[a.reach]");
+    expect(hub).toContain("read on {a.read}");
     expect(hub).toContain("value={MCP_URL}");
     // For people only: a business is pointed to its own page in one line.
     expect(hub).toContain('href="/inbox/assistants/"');

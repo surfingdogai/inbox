@@ -76,9 +76,8 @@ const pill: Record<Reach, "live" | "building" | "coming"> = {
               </ol>
               {a.note && <p class="step-note">{a.note}</p>}
               <p class="step-note">
-                <a class="link" href={a.source.href} rel="noopener">
-                  {a.source.label}
-                </a>
+                <a class="link" href={a.source.href} rel="noopener">{a.source.label}</a>
+                {a.read && <>· read on {a.read}</>}
               </p>
             </details>
           </li>
@@ -86,7 +85,8 @@ const pill: Record<Reach, "live" | "building" | "coming"> = {
       }
     </ul>
     <p class="muted fine">
-      Read in each assistant's own help on {STEPS_CHECKED}. Menus move: if a step has changed, tell us at
+      Read in each assistant's own help on {STEPS_CHECKED}, or on the date beside it. Menus move: if a step has changed,
+      tell us at
       <a class="link" href="/support/">support</a>.
     </p>
     <p class="for-business fine">
