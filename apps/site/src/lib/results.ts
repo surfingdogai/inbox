@@ -318,3 +318,63 @@ export function foundWords(at: Searched, shown: number, more: boolean): string {
 export function emptyWords(at: Searched): string {
   return at.place ? `Nothing listed in ${at.place} for that yet.` : "Nothing listed for that yet.";
 }
+
+/** A business known from the public map alone: its name, what it is and its town, and its own page to book or order at. */
+export interface MapView {
+  name: string;
+  /** "Hair salon · Austin, TX". */
+  where: string;
+  action: ResultAction;
+}
+
+/** The businesses an answer knows from the map alone, and the map's credit, which goes wherever its words do. */
+export interface MapBlock {
+  rows: MapView[];
+  credit: string;
+}
+
+const MAP_CREDIT = "© Overture Maps Foundation";
+
+/** A name without its case, accents and marks, to tell a business already shown. */
+const nameKey = (name: string) =>
+  name
+    .normalize("NFKD")
+    .replace(/[\p{M}'’]/gu, "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+
+/**
+ * The businesses an answer knows from the public map alone (GET /v1/businesses: from_map, on a search's last page).
+ * They are not the directory's: nobody here read their pages or ranked them, so they come apart, under its own.
+ * shown is every name already on the page, which is not said twice; placed is true when the search named a place, and a
+ * town then goes without its country. null when there is none, and the page shows nothing.
+ */
+export function mapView(body: unknown, shown: string[] = [], placed = false): MapBlock | null {
+  const from = obj(obj(body)?.from_map);
+  const above = new Set(shown.map(nameKey));
+  const rows: MapView[] = [];
+  for (const raw of Array.isArray(from?.businesses) ? (from.businesses as unknown[]) : []) {
+    const b = obj(raw);
+    const name = str(b?.name);
+    const href = str(b?.url);
+    const book = strs(b?.takes).includes("book");
+    const order = strs(b?.takes).includes("order");
+    if (!name || above.has(nameKey(name)) || !(book || order) || !/^https?:\/\/[^\s]+$/i.test(href)) continue;
+    const parts = str(b?.where).split(", ");
+    const town = (placed && parts.length > 1 ? parts.slice(0, -1) : parts).join(", ");
+    const software = str(b?.software);
+    rows.push({
+      name,
+      where: [str(b?.what), town].filter(Boolean).join(" · "),
+      action: {
+        kind: book ? "book" : "order",
+        // Which of the two its page takes was not checked.
+        label: book && order ? "Book or order" : book ? "Book" : "Order",
+        href,
+        via: software ? `on ${software}` : "",
+      },
+    });
+  }
+  return rows.length ? { rows, credit: str(from?.source) || MAP_CREDIT } : null;
+}

@@ -9,6 +9,7 @@ import Status from "../components/Status.astro";
 import WhatAiSees from "../components/WhatAiSees.astro";
 import Layout from "../layouts/Layout.astro";
 import { ADD_HREF, ADD_LABEL } from "../lib/add";
+import { SUPPORT } from "../lib/gateway";
 
 /**
  * Search, the product: the box at the top, the directory's answer for ?q= read in the browser from
@@ -115,6 +116,30 @@ const TRY = [
           <a class="link r-also" data-also rel="noopener nofollow" hidden></a>
         </div>
       </li>
+    </template>
+
+    {/* Businesses known from the public map alone, when an answer has any: under the directory's own, never among them. */}
+    <template data-map>
+      <section class="r-map" aria-labelledby="r-map-h">
+        <h2 id="r-map-h">From the map</h2>
+        <p class="r-note">These come from a public map. We have not checked their pages and do not rank them.</p>
+        <ul class="r-list">
+          <li class="r">
+            <div class="r-body">
+              <p class="r-top"><a class="r-name" data-name rel="noopener nofollow"></a></p>
+              <p class="r-where" data-where></p>
+            </div>
+            <div class="r-act">
+              <a class="btn btn-sm r-go is-visit" data-go rel="noopener nofollow"></a>
+              <span class="r-via" data-via></span>
+            </div>
+          </li>
+        </ul>
+        <p class="r-note r-map-foot">
+          <span data-credit></span>
+          <span>Not right? <a class="link" href={`mailto:${SUPPORT.email}?subject=From%20the%20map`}>Tell us</a></span>
+        </p>
+      </section>
     </template>
   </section>
 
@@ -310,6 +335,30 @@ const TRY = [
   :global(.r-quiet span:empty) {
     display: none;
   }
+  /* From the map: the same rows, lighter, with air above so they are not read as more of the list. */
+  :global(.r-map) {
+    margin-top: var(--sp-8);
+  }
+  :global(.r-map h2) {
+    margin: 0 0 var(--sp-1);
+    font-family: var(--font-display);
+    font-size: var(--fs-h-card);
+    font-weight: 600;
+    color: var(--ink);
+  }
+  :global(.r-map .r) {
+    padding: var(--sp-3) 0;
+  }
+  :global(.r-map .r-name) {
+    font-size: var(--fs-body);
+    font-weight: 500;
+  }
+  :global(.r-map-foot) {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 var(--sp-4);
+  }
   :global(.r-record) {
     display: flex;
     flex-wrap: wrap;
@@ -360,10 +409,13 @@ const TRY = [
 <script>
   import { looksLikeAddress } from "../lib/ask";
   import { type RecordView, recordNote, recordView } from "../lib/record";
-  import { emptyWords, foundWords, resultView, searched, withoutPlace } from "../lib/results";
+  import { emptyWords, foundWords, type MapBlock, mapView, resultView, searched, withoutPlace } from "../lib/results";
+
+  type Answer = Record<string, unknown>;
 
   const host = document.querySelector<HTMLElement>("[data-results]");
   const row = document.querySelector<HTMLTemplateElement>("[data-row]");
+  const mapped = document.querySelector<HTMLTemplateElement>("[data-map]");
   const params = new URLSearchParams(location.search);
   const q = (params.get("q") ?? "").trim().slice(0, 200);
 
@@ -392,6 +444,38 @@ const TRY = [
     return p;
   };
 
+  /** The businesses known from the map alone, with their line, their credit and where to say one is not right. */
+  const mapSection = (m: MapBlock): Node[] => {
+    const part = mapped?.content.cloneNode(true) as DocumentFragment | undefined;
+    const blank = part?.querySelector("li");
+    if (!part || !blank) return [];
+    const say = (at: ParentNode, sel: string, text: string, href = "") => {
+      const n = at.querySelector(sel);
+      if (n) n.textContent = text;
+      if (href) n?.setAttribute("href", href);
+      return n;
+    };
+    for (const { name, where, action } of m.rows) {
+      const li = blank.cloneNode(true) as HTMLElement;
+      say(li, "[data-name]", name, action.href);
+      say(li, "[data-where]", where);
+      const go = say(li, "[data-go]", action.label, action.href);
+      go?.setAttribute("aria-label", `${action.label}: ${name}${action.via ? `, ${action.via}` : ""}`);
+      say(li, "[data-via]", action.via);
+      blank.before(li);
+    }
+    blank.remove();
+    say(part, "[data-credit]", m.credit);
+    return [part];
+  };
+
+  /** In the preview alone, &sample=map puts made-up businesses in a last page. A build has none of it. */
+  const withSample = async (b: Answer): Promise<Answer> => {
+    if (import.meta.env.DEV && params.get("sample") === "map" && !b.next_cursor)
+      return { ...b, from_map: (await import("../../test/fixtures/from-map.json")).default };
+    return b;
+  };
+
   async function search(): Promise<void> {
     if (!host || !row || !q) return;
     const input = document.querySelector<HTMLInputElement>("#search-ask");
@@ -407,9 +491,9 @@ const TRY = [
         headers: { accept: "application/json" },
         signal: AbortSignal.timeout(10000),
       });
-      const body = (await res.json().catch(() => null)) as Record<string, unknown> | null;
-      if (!res.ok || !body) {
-        const detail = typeof body?.detail === "string" && res.status === 400 ? body.detail : "";
+      const said = (await res.json().catch(() => null)) as Answer | null;
+      if (!res.ok || !said) {
+        const detail = typeof said?.detail === "string" && res.status === 400 ? said.detail : "";
         out.push(
           el(
             "p",
@@ -422,6 +506,7 @@ const TRY = [
         host.replaceChildren(...out);
         return;
       }
+      const body = await withSample(said);
       let answer = body;
       let list = Array.isArray(body.businesses) ? (body.businesses as unknown[]) : [];
       const at = searched(body);
@@ -433,14 +518,24 @@ const TRY = [
           headers: { accept: "application/json" },
           signal: AbortSignal.timeout(10000),
         }).catch(() => null);
-        const w = wide?.ok ? ((await wide.json().catch(() => null)) as Record<string, unknown> | null) : null;
+        const w = wide?.ok ? ((await wide.json().catch(() => null)) as Answer | null) : null;
         if (w && Array.isArray(w.businesses) && w.businesses.length > 0) {
           answer = { ...w, next_cursor: "" };
           list = w.businesses as unknown[];
           at.nearest = true;
         }
       }
+      const names: string[] = [];
+      const fromMap = (b: Answer): Node[] => {
+        const m = mapView(b, names, at.place !== "");
+        return m ? mapSection(m) : [];
+      };
       if (list.length === 0) {
+        const map = fromMap(body);
+        if (map.length > 0) {
+          host.replaceChildren(...out, el("p", "r-count", emptyWords(at)), ...map);
+          return;
+        }
         const p = el("p", "r-empty");
         p.append(el("b", "", emptyWords(at)));
         p.append("Try fewer or other words. If you know the business, paste its website above to see how an AI can reach it. Yours? ");
@@ -515,6 +610,7 @@ const TRY = [
             recEl.hidden = false;
           }
           ul.append(node);
+          names.push(v.name);
           shown++;
         }
         unconfirmed.textContent = recordNote(records);
@@ -523,7 +619,7 @@ const TRY = [
       const setCount = (more: boolean) => {
         count.textContent = foundWords(at, shown, more);
       };
-      const cursorOf = (b: Record<string, unknown> | null) =>
+      const cursorOf = (b: Answer | null) =>
         typeof b?.next_cursor === "string" && b.next_cursor !== "" ? b.next_cursor : "";
 
       addRows(list);
@@ -545,8 +641,8 @@ const TRY = [
             headers: { accept: "application/json" },
             signal: AbortSignal.timeout(10000),
           });
-          const b = (await r.json().catch(() => null)) as Record<string, unknown> | null;
-          if (!r.ok || !b) {
+          const next = (await r.json().catch(() => null)) as Answer | null;
+          if (!r.ok || !next) {
             // A cursor from an earlier hour's order has expired: start the search again.
             if (r.status === 410) {
               cursor = "";
@@ -557,10 +653,12 @@ const TRY = [
             }
             return;
           }
+          const b = await withSample(next);
           addRows(Array.isArray(b.businesses) ? (b.businesses as unknown[]) : []);
           cursor = cursorOf(b);
           setCount(cursor !== "");
           moreP.hidden = cursor === "";
+          host.append(...fromMap(b));
         } catch {
           moreBtn.textContent = "Not answering: try again";
         } finally {
@@ -573,7 +671,8 @@ const TRY = [
       const how = el("a", "link", "How the order is made");
       (how as HTMLAnchorElement).href = "/trust/";
       note.append("Nobody can pay for a place. ", how, ".");
-      out.push(note);
+      // The map's are of the place asked, so they come from the first answer, whatever the nearest listed are.
+      out.push(note, ...fromMap(body));
       host.replaceChildren(...out);
     } catch {
       out.push(el("p", "r-note", "The directory is not answering just now. Try again in a minute."));
